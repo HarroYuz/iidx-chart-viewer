@@ -1,7 +1,7 @@
 package com.harroyuz.iidxchartviewer.app
 
+import com.harroyuz.iidxchartviewer.data.remote.firenet.FireNetRepository
 import com.harroyuz.iidxchartviewer.data.remote.bjm.BjmChartMetadataRepository
-import com.harroyuz.iidxchartviewer.domain.model.BjmChartMetadata
 import android.app.ActivityManager
 import android.app.Application
 import android.content.ClipData
@@ -64,12 +64,6 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
     private val store = IidxLocalStore(application)
     private val bjmClient = BjmClient(application)
     private val chartMetadataRepository = BjmChartMetadataRepository(application)
-    internal var chartMetadata by mutableStateOf<BjmChartMetadata?>(null)
-        private set
-    internal var chartMetadataLoading by mutableStateOf(false)
-        private set
-    internal var chartMetadataError by mutableStateOf<String?>(null)
-        private set
     private val textageClient = TextageClient()
     private val githubUpdateClient = GithubUpdateClient()
 
@@ -144,11 +138,8 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
         private set
     internal var updateInstalling by mutableStateOf(false)
         private set
-    private var settingsReturnDestination = AppDestination.CATALOG
-    private var destination by mutableStateOf(AppDestination.CATALOG)
-    internal val settingsPageVisible: Boolean get() = destination == AppDestination.SETTINGS
-    internal val bjmDataPageVisible: Boolean get() = destination == AppDestination.HISTORY
-    private var returnToBjmHistory by mutableStateOf(false)
+    internal var destination by mutableStateOf(AppDestination.CATALOG)
+        private set
     private var exitToastShown = false
 
     init {
@@ -177,13 +168,11 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
                 val storedHistory = store.loadBjmHistory()
                 val loadedBjmHistory = refreshBjmHistoryReferences(storedHistory, loadedFromDisk.bjmScores)
                 if (loadedBjmHistory != storedHistory) store.saveBjmHistory(loadedBjmHistory)
-                val loadedChartMetadata = chartMetadataRepository.loadCached()
                 // Startup is entirely local: a failed network check must never erase a session.
                 val authenticatedState = loadedFromDisk
                 withContext(Dispatchers.Main) {
                     appState = authenticatedState
                     bjmHistory = loadedBjmHistory
-                    chartMetadata = loadedChartMetadata
                     localDataProgress = .45f
                     localDataStage = if (
                         authenticatedState.charts.isNotEmpty() && authenticatedState.songGroups.isEmpty()
@@ -256,7 +245,6 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
                         needsBootstrap -> syncAllData()
                         automaticSyncTargets.isNotEmpty() -> syncAllData(automatic = true)
                     }
-                    refreshChartMetadata()
                     checkForUpdatesIfDue()
                 }
             } catch (error: Exception) {
@@ -270,38 +258,11 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    internal fun refreshChartMetadata() {
-        if (chartMetadataLoading) return
-        viewModelScope.launch { fetchChartMetadata() }
-    }
-
-    private suspend fun fetchChartMetadata(): BjmChartMetadata? {
-        chartMetadataLoading = true
-        chartMetadataError = null
-        return try {
-            chartMetadataRepository.refresh().also { chartMetadata = it }
-        } catch (error: Exception) {
-            if (error is CancellationException) throw error
-            chartMetadataError = "雷达与 NOTE 数据更新失败，可稍后重试"
-            null
-        } finally {
-            chartMetadataLoading = false
-        }
-    }
-
     internal fun dismissMessage() { message = null }
-    internal fun showSettings(visible: Boolean) {
-        if (visible && !settingsPageVisible) {
-            settingsReturnDestination = destination
-            destination = AppDestination.SETTINGS
-        } else if (!visible && settingsPageVisible) {
-            destination = settingsReturnDestination
-        }
+    internal fun navigate(next: AppDestination) {
+        destination = next
     }
-    internal fun showBjmData(visible: Boolean) {
-        if (visible) destination = AppDestination.HISTORY
-        else if (bjmDataPageVisible) destination = AppDestination.CATALOG
-    }
+
     internal fun changeVisualEffectsDisabled(disabled: Boolean) {
         visualEffectsDisabled = disabled
         store.setVisualEffectsDisabled(disabled)
@@ -332,10 +293,13 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
 
     private fun clearBjmSession(messageText: String) {
         bjmClient.clearSession()
+        val previousUser = appState.bjmUser
+        val history = bjmHistory
         val loggedOut = appState.copy(bjmUser = null)
         appState = loggedOut
         message = messageText
         viewModelScope.launch(Dispatchers.IO) {
+            previousUser?.let { store.saveBjmHistory(history, it.id) }
             store.save(loggedOut)
         }
     }
@@ -446,7 +410,7 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
         startDataSync(DataSyncTarget.FULL) {
             val targets = if (automatic) automaticDataSyncTargets() else fullDataSyncTargets()
             if (targets.isEmpty()) return@startDataSync
-            val totalSteps = targets.size + 1
+            val totalSteps = targets.size + if (automatic) 1 else 2
             var completedSteps = 0
             fun beginStep(stage: String) {
                 syncStage = stage
@@ -480,14 +444,18 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
             syncStage = "正在构建索引"
             rebuildFullBjmIndex()
             completeStep()
-            syncProgress = 1f
-            if (!automatic) message = "全量数据同步完成"
+            if (!automatic) {
+                beginStep("正在检查 Firenet 曲库和地力表")
+                val refreshed = FireNetRepository.get(getApplication()).sync(force = true)
+                completeStep()
+                message = if (refreshed) "全量数据同步完成" else "曲库同步完成，Firenet 数据未全部更新"
+            }
         }
     }
 
     private fun fullDataSyncTargets(): List<DataSyncTarget> = buildList {
         add(DataSyncTarget.TEXTAGE)
-        add(DataSyncTarget.BJM_MUSIC)
+        if (appState.bjmUser != null || appState.bjmScores.isNotEmpty() || bjmHistory.isNotEmpty()) add(DataSyncTarget.BJM_MUSIC)
         if (appState.bjmUser != null) add(DataSyncTarget.BJM_SCORES)
     }
 
@@ -496,7 +464,8 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
             appState.charts.any { it.id.startsWith("textage-") && (it.textageIndex == null || it.textageVersion == null) }) {
             add(DataSyncTarget.TEXTAGE)
         }
-        if (appState.bjmMusic.isEmpty() || !isSameLocalDate(store.bjmMusicRevision(), now)) {
+        if ((appState.bjmUser != null || appState.bjmScores.isNotEmpty() || bjmHistory.isNotEmpty()) &&
+            (appState.bjmMusic.isEmpty() || !isSameLocalDate(store.bjmMusicRevision(), now))) {
             add(DataSyncTarget.BJM_MUSIC)
         }
         if (appState.bjmUser != null && (!isSameLocalDate(store.bjmScoresRevision(), now) ||
@@ -534,7 +503,7 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
             syncStage = "正在同步用户成绩"
             val count = syncBjmScoresData()
             syncStage = "正在构建索引"
-            rebuildBjmScoresIndex()
+            if (bjmIndex.musicRevision == store.bjmMusicRevision()) rebuildBjmScoresIndex() else rebuildFullBjmIndex()
             message = "已同步 $count 条 BJM 成绩"
         }
     }
@@ -622,16 +591,23 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
             store.save(nextState)
         }
         bjmMusicLastSyncAt = revision
-        fetchChartMetadata()
     }
 
     private suspend fun syncBjmScoresData(): Int {
         // Authentication and network failures leave persisted user data and credentials intact.
         val result = bjmClient.fetchScores()
-        val metadata = fetchChartMetadata()
-        val previous = appState.bjmScores.associateBy { it.key }
+        if (appState.bjmMusic.isEmpty()) syncBjmMusicData()
+        val noteCounts = try {
+            chartMetadataRepository.refresh()
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            null
+        }
+        val previousOwner = appState.bjmUser?.id ?: store.lastBjmScoreOwner()
+        val sameOwner = previousOwner == null || previousOwner == result.user.id
+        val previous = if (sameOwner) appState.bjmScores.associateBy { it.key } else emptyMap()
         val scores = result.scores.map { score ->
-            val noteCount = metadata?.noteCounts?.get(score.key)
+            val noteCount = noteCounts?.get(score.key)
             if (noteCount != null) score.withNoteReference(noteCount)
             else {
                 // An asset outage must not discard a previously verified identical record.
@@ -640,8 +616,9 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
             }
         }
         val mergedHistory = withContext(Dispatchers.IO) {
-            val previousHistory = store.loadBjmHistory()
-            appendBjmHistory(previousHistory, scores).also(store::saveBjmHistory)
+            if (!sameOwner) store.saveBjmHistory(bjmHistory, previousOwner)
+            val previousHistory = store.loadBjmHistory(result.user.id)
+            appendBjmHistory(previousHistory, scores).also { store.saveBjmHistory(it, result.user.id) }
         }
         val nextState = appState.copy(
             bjmScores = scores,
@@ -654,7 +631,7 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
         withContext(Dispatchers.IO) {
             store.setBjmScoresRevision(revision)
             store.save(nextState)
-            if (metadata != null) store.markBjmScoreReferencesSynced()
+            if (noteCounts != null) store.markBjmScoreReferencesSynced()
         }
         bjmScoresLastSyncAt = revision
         return result.scores.size
@@ -811,12 +788,11 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
         chartLoadJob = null
     }
 
-    internal fun openSong(chart: IidxChart, fromBjmHistory: Boolean? = null) {
+    internal fun openSong(chart: IidxChart, selectDifficulty: Boolean = false) {
         cancelChartLoad()
-        fromBjmHistory?.let { returnToBjmHistory = it }
         browseSelection = BrowseSelection(
             song = chart,
-            initialRadarDifficulty = chart.difficulty.takeIf { fromBjmHistory == true },
+            initialRadarDifficulty = chart.difficulty.takeIf { selectDifficulty },
         )
         selectedChartData = null
         chartLoading = false
@@ -832,10 +808,6 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
     private fun closeSong() {
         closeChart()
         browseSelection = browseSelection.back()
-        if (returnToBjmHistory) {
-            returnToBjmHistory = false
-            destination = AppDestination.HISTORY
-        }
     }
 
     internal fun handleBack() {

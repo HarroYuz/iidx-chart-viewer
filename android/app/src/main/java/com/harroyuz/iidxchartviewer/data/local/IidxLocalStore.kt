@@ -29,7 +29,7 @@ class IidxLocalStore(context: Context) {
         const val CHART_CACHE_VERSION = 11
         const val CATALOG_HEADER = "#iidx-catalog-v6"
         const val TEXTAGE_CATALOG_PARSER_VERSION = 5
-        const val BJM_INDEX_VERSION = 4
+        const val BJM_INDEX_VERSION = 5
         const val BJM_MUSIC_TEXT_VERSION = 1
         const val SONG_GROUPS_VERSION = 2
     }
@@ -122,17 +122,23 @@ class IidxLocalStore(context: Context) {
             .putString("bjm_music", bjmMusic.toString())
             .putInt("bjm_music_text_version", BJM_MUSIC_TEXT_VERSION)
             .putString("bjm_user", user)
+            .also { editor -> state.bjmUser?.id?.let { editor.putString("bjm_score_owner", it) } }
             .putLong("bjm_synced_at", state.bjmSyncedAt ?: 0L)
             .apply()
     }
+
+    fun lastBjmScoreOwner(): String? = preferences.getString("bjm_score_owner", null)
 
     /**
      * BJM history is intentionally kept outside IidxAppState's best-score
      * record. The current score list may replace old best records, while this
      * list must retain every later update returned by BJM.
      */
-    fun loadBjmHistory(): List<BjmScore> = runCatching {
-        val array = JSONArray(preferences.getString("bjm_history", "[]"))
+    fun loadBjmHistory(owner: String? = lastBjmScoreOwner()): List<BjmScore> = runCatching {
+        val stored = owner?.let { preferences.getString("bjm_history_$it", null) }
+            ?: if (owner == null || owner == lastBjmScoreOwner() || lastBjmScoreOwner() == null)
+                preferences.getString("bjm_history", "[]") else "[]"
+        val array = JSONArray(stored)
         buildList {
             for (index in 0 until array.length()) {
                 add(array.getJSONObject(index).toScore())
@@ -140,9 +146,12 @@ class IidxLocalStore(context: Context) {
         }
     }.getOrDefault(emptyList())
 
-    fun saveBjmHistory(history: List<BjmScore>) {
+    fun saveBjmHistory(history: List<BjmScore>, owner: String? = lastBjmScoreOwner()) {
         val records = JSONArray().apply { history.forEach { put(it.toJson()) } }
-        preferences.edit().putString("bjm_history", records.toString()).apply()
+        val key = owner?.let { "bjm_history_$it" } ?: "bjm_history"
+        preferences.edit().putString(key, records.toString()).also { editor ->
+            if (owner != null && lastBjmScoreOwner() == null) editor.putString("bjm_score_owner", owner)
+        }.apply()
     }
 
     fun loadBjmIndex(): BjmIndex? = runCatching {

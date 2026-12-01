@@ -1,8 +1,8 @@
 package com.harroyuz.iidxchartviewer.app
 
-/** The drawer has exactly one active destination at a time. */
-internal enum class AppDestination {
-    CATALOG,
-    HISTORY,
-    SETTINGS,
+internal enum class AppDestination(val label: String, val glyph: String) {
+    CATALOG("曲库", "▤"),
+    HISTORY("成绩", "◈"),
+    RADAR("雷达", "⬡"),
+    SETTINGS("设置", "⚙︎"),
 }

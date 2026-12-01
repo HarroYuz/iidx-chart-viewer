@@ -24,3 +24,11 @@ internal fun formatBjmHistoryTime(value: Long): String {
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
     }.getOrElse { "时间 $value" }
 }
+
+internal fun radarScoreLabel(hundredths: Int, exScore: Int?, notes: Int): String {
+    val value = String.format(Locale.ROOT, "%.2f", hundredths / 100.0)
+    val rate = if (notes > 0 && exScore != null && exScore.toLong() in 0..2L * notes) {
+        String.format(Locale.ROOT, "%.2f%%", exScore * 100.0 / (2L * notes))
+    } else "—"
+    return "$value ($rate)"
+}

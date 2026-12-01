@@ -1,7 +1,11 @@
 package com.harroyuz.iidxchartviewer.ui
 
+import com.harroyuz.iidxchartviewer.ui.components.ScoreSource
+import com.harroyuz.iidxchartviewer.ui.components.BrowseScores
+import androidx.compose.ui.platform.LocalContext
+import com.harroyuz.iidxchartviewer.data.remote.firenet.FireNetRepository
+import com.harroyuz.iidxchartviewer.app.AppDestination
 import com.harroyuz.iidxchartviewer.domain.catalog.preferredChartOrder
-import com.harroyuz.iidxchartviewer.domain.model.BjmChartMetadata
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
@@ -80,10 +84,6 @@ internal fun IidxApp(
     onToggleFavoriteSong: (String) -> Unit,
     bjmHistory: List<BjmScore>,
     bjmIndex: BjmIndex,
-    chartMetadata: BjmChartMetadata?,
-    chartMetadataLoading: Boolean,
-    chartMetadataError: String?,
-    onRefreshChartMetadata: () -> Unit,
     localCatalogPresent: Boolean,
     textageSyncing: Boolean,
     textageProgress: TextageSyncProgress?,
@@ -113,10 +113,10 @@ internal fun IidxApp(
     syncTarget: DataSyncTarget?,
     syncStage: String?,
     syncProgress: Float?,
-    settingsPageVisible: Boolean,
+    destination: AppDestination,
+    onNavigate: (AppDestination) -> Unit,
     onLogin: () -> Unit,
     onLogoutBjm: () -> Unit,
-    onOpenBjmData: () -> Unit,
     onRefreshTextage: () -> Unit,
     onFullDataSync: () -> Unit,
     onSyncTextage: () -> Unit,
@@ -124,17 +124,13 @@ internal fun IidxApp(
     onSyncBjmScores: () -> Unit,
     onOpenGithub: () -> Unit,
     onCheckForUpdates: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onDismissSettings: () -> Unit,
-    bjmDataPageVisible: Boolean,
-    onDismissBjmData: () -> Unit,
     onAutoUpdateEnabledChange: (Boolean) -> Unit,
     onClearChartCache: () -> Unit,
     onDismissUpdate: () -> Unit,
     onDownloadUpdate: (GithubReleaseInfo) -> Unit,
     onOpenChart: (IidxChart) -> Unit,
     onOpenSong: (IidxChart) -> Unit,
-    onOpenSongFromBjmHistory: (IidxChart) -> Unit,
+    onOpenSongFromRecord: (IidxChart) -> Unit,
     onCopyText: (String) -> Unit,
     onBack: () -> Unit,
     onRequestExit: () -> Unit,
@@ -144,6 +140,13 @@ internal fun IidxApp(
     Scaffold(containerColor = Background) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             var browserMode by rememberSaveable { mutableStateOf("SP") }
+            var browseSource by rememberSaveable { mutableStateOf(ScoreSource.BJM) }
+            val fireNet = FireNetRepository.get(LocalContext.current)
+            val snapshot = fireNet.scores?.takeIf { it.owner == fireNet.username }
+            val bests = remember(snapshot) { snapshot?.bests.orEmpty().associateBy { it.key } }
+            val scores = remember(browseSource, bjmIndex, fireNet.snapshot, bests) {
+                BrowseScores(browseSource, bjmIndex, fireNet.snapshot?.index, bests)
+            }
             val chartsById = remember(state.charts) { state.charts.associateBy { it.id } }
             val chartsBySongKey = remember(state.songGroups, state.charts) {
                 state.songGroups.associate { group ->
@@ -205,6 +208,8 @@ internal fun IidxApp(
                                 onToggleFavoriteSong = onToggleFavoriteSong,
                                 bjmHistory = bjmHistory,
                                 bjmIndex = bjmIndex,
+                                scores = scores,
+                                onSourceChange = { browseSource = it },
                                 mode = browserMode,
                                 onModeChange = { browserMode = it },
                                 textageSyncing = textageSyncing,
@@ -213,10 +218,10 @@ internal fun IidxApp(
                                 textageLastSyncAt = textageLastSyncAt,
                                 bjmMusicLastSyncAt = bjmMusicLastSyncAt,
                                 bjmScoresLastSyncAt = bjmScoresLastSyncAt,
+                                destination = destination,
+                                onNavigate = onNavigate,
                                 onLogin = onLogin,
                                 onLogoutBjm = onLogoutBjm,
-                                onOpenBjmData = onOpenBjmData,
-                                onRefreshTextage = onRefreshTextage,
                                 onFullDataSync = onFullDataSync,
                                 onSyncTextage = onSyncTextage,
                                 onSyncBjmMusic = onSyncBjmMusic,
@@ -227,12 +232,11 @@ internal fun IidxApp(
                                 syncTarget = syncTarget,
                                 syncStage = syncStage,
                                 syncProgress = syncProgress,
-                                settingsPageVisible = settingsPageVisible,
-                                onOpenSettings = onOpenSettings,
-                                onDismissSettings = onDismissSettings,
-                                bjmDataPageVisible = bjmDataPageVisible,
-                                onDismissBjmData = onDismissBjmData,
-                                onOpenSongFromBjmHistory = onOpenSongFromBjmHistory,
+                                onOpenSongFromRecord = { chart, source ->
+                                    browseSource = source
+                                    browserMode = chart.mode
+                                    onOpenSongFromRecord(chart)
+                                },
                                 visualEffectsDisabled = visualEffectsDisabled,
                                 onVisualEffectsDisabledChange = onVisualEffectsDisabledChange,
                                 autoUpdateEnabled = autoUpdateEnabled,
@@ -293,7 +297,8 @@ internal fun IidxApp(
                                             isFavorite = selectedSongKey in favoriteSongKeys,
                                             onToggleFavorite = { onToggleFavoriteSong(selectedSongKey) },
                                             siblingCharts = family,
-                                            bjmIndex = bjmIndex,
+                                            scores = scores,
+                                            onSourceChange = { browseSource = it },
                                             chartData = page.chartData,
                                             loading = page.chartLoading,
                                             playerSettings = if (selectedChart.mode == "DP") dpPlayerSettings else spPlayerSettings,
@@ -342,13 +347,10 @@ internal fun IidxApp(
                                             isFavorite = selectedSongKey in favoriteSongKeys,
                                             onToggleFavorite = { onToggleFavoriteSong(selectedSongKey) },
                                             initialRadarDifficulty = page.initialRadarDifficulty,
-                                            chartMetadata = chartMetadata,
-                                            chartMetadataLoading = chartMetadataLoading,
                                             visualEffectsDisabled = visualEffectsDisabled,
-                                            chartMetadataError = chartMetadataError,
-                                            onRefreshChartMetadata = onRefreshChartMetadata,
                                             charts = family,
-                                            bjmIndex = bjmIndex,
+                                            scores = scores,
+                                            onSourceChange = { browseSource = it },
                                             mode = selectedSong.mode,
                                             onBack = onBack,
                                             onStyleToggle = {

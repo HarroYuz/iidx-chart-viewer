@@ -36,14 +36,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.harroyuz.iidxchartviewer.domain.model.BjmIndex
-import com.harroyuz.iidxchartviewer.domain.model.BjmScore
+import com.harroyuz.iidxchartviewer.ui.components.BrowseScores
+import com.harroyuz.iidxchartviewer.ui.components.BrowseScore
 import com.harroyuz.iidxchartviewer.domain.model.IidxChart
 import com.harroyuz.iidxchartviewer.domain.score.listScoreRankName
 import com.harroyuz.iidxchartviewer.ui.components.clearFlagColor
 import com.harroyuz.iidxchartviewer.ui.components.clearFlagShortName
 import com.harroyuz.iidxchartviewer.ui.components.difficultyColor
-import com.harroyuz.iidxchartviewer.ui.components.scoreForChart
 import com.harroyuz.iidxchartviewer.ui.theme.CardSurface
 import com.harroyuz.iidxchartviewer.ui.theme.Ink
 import com.harroyuz.iidxchartviewer.ui.theme.Outline
@@ -51,7 +50,7 @@ import com.harroyuz.iidxchartviewer.ui.theme.Outline
 @Composable
 internal fun SongGroupRow(
     song: SongGroup,
-    bjmIndex: BjmIndex,
+    scores: BrowseScores,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onOpenSong: (IidxChart) -> Unit,
@@ -63,14 +62,14 @@ internal fun SongGroupRow(
     CompositionLocalProvider(
         LocalBrowseMotion provides motion?.takeIf { it.movingSongKey == null || it.movingSongKey == song.key },
     ) {
-        SongGroupContent(song, bjmIndex, isFavorite, onToggleFavorite, onOpenSong, onOpenChart, onCopyText, modifier)
+        SongGroupContent(song, scores, isFavorite, onToggleFavorite, onOpenSong, onOpenChart, onCopyText, modifier)
     }
 }
 
 @Composable
 private fun SongGroupContent(
     song: SongGroup,
-    bjmIndex: BjmIndex,
+    scores: BrowseScores,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onOpenSong: (IidxChart) -> Unit,
@@ -111,7 +110,7 @@ private fun SongGroupContent(
                         chart = chart,
                         onOpenChart = onOpenChart,
                         sharedDifficulty = true,
-                        score = scoreForChart(chart, bjmIndex),
+                        score = scores.match(chart).score,
                     )
                 }
             }
@@ -129,7 +128,7 @@ internal fun DifficultyChip(
     onOpenChart: (IidxChart) -> Unit,
     selected: Boolean = false,
     sharedDifficulty: Boolean = false,
-    score: BjmScore? = null,
+    score: BrowseScore? = null,
 ) {
     val accent = difficultyColor(chart.difficulty)
     val shape = RoundedCornerShape(14.dp)
@@ -155,9 +154,9 @@ internal fun DifficultyChip(
         }
         if (score != null) {
             Text(
-                clearFlagShortName(score.clearFlag),
+                score.clearFlag?.let(::clearFlagShortName).orEmpty(),
                 style = TextStyle(
-                    color = clearFlagColor(score.clearFlag),
+                    color = clearFlagColor(score.clearFlag ?: 0),
                     fontSize = 12.sp,
                     lineHeight = 10.sp,
                     fontWeight = FontWeight.Bold,
@@ -167,7 +166,7 @@ internal fun DifficultyChip(
                 modifier = Modifier.align(Alignment.BottomStart),
             )
             Text(
-                listScoreRankName(score.exScore, chart.notes),
+                score.exScore?.let { listScoreRankName(it, chart.notes) }.orEmpty(),
                 style = TextStyle(
                     color = Ink,
                     fontSize = 12.sp,

@@ -84,6 +84,13 @@ class MusicMatchingTest {
         assertEquals(26016, match("CODE:Ø", listOf(alias, BjmMusic(2, "CODEØ"))))
     }
 
+    @Test fun homonymousSongsUseArtistBeforeAnUnrepresentativeBeginnerChart() {
+        val old = BjmMusic(10009, "SHOOTING STAR", artist = "小坂りゆ", version = 10)
+        val newer = BjmMusic(33078, "Shooting Star", artist = "ReGLOSS", version = 33, levels = listOf("1"))
+        val beginner = chart("SHOOTING STAR").copy(composer = old.artist, difficulty = "B", level = 1)
+        assertEquals(old.musicId, findBjmMusic(beginner, buildBjmMusicIndex(listOf(old, newer)))?.musicId)
+    }
+
     @Test fun sameTitleCandidatesKeepExistingLevelThenVersionPreference() {
         val music = listOf(
             BjmMusic(1, "Song", version = 30, levels = listOf("0", "0", "0", "11")),

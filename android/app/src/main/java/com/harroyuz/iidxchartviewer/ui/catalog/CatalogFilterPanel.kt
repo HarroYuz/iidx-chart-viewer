@@ -1,5 +1,7 @@
 package com.harroyuz.iidxchartviewer.ui.catalog
 
+import com.harroyuz.iidxchartviewer.data.remote.firenet.TableMetric
+import com.harroyuz.iidxchartviewer.ui.components.clearFlagDetailName
 import com.harroyuz.iidxchartviewer.domain.catalog.FavoriteFilter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -16,7 +18,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.harroyuz.iidxchartviewer.domain.catalog.CatalogVersionOption
 import com.harroyuz.iidxchartviewer.domain.catalog.catalogSongTypes
 import com.harroyuz.iidxchartviewer.domain.model.ArcadeStatus
+import com.harroyuz.iidxchartviewer.ui.theme.ClearHard
 import com.harroyuz.iidxchartviewer.ui.theme.Ink
 import com.harroyuz.iidxchartviewer.ui.theme.Muted
 import com.harroyuz.iidxchartviewer.ui.theme.Outline
@@ -67,6 +69,9 @@ internal fun ArcadeStatus.filterLabel(): String = when (this) {
 
 @Composable
 internal fun CatalogFilterPanel(
+    results: ResultFilters,
+    onResultsChange: (ResultFilters) -> Unit,
+    groupOptions: Map<TableMetric, List<String>>,
     favoriteFilter: FavoriteFilter,
     onFavoriteToggle: (Boolean) -> Unit,
     searchFields: List<String>,
@@ -80,13 +85,13 @@ internal fun CatalogFilterPanel(
     onVersionToggle: (String) -> Unit,
     onClearLevels: () -> Unit,
     onClearVersions: () -> Unit,
-    onReset: () -> Unit,
     visualEffectsDisabled: Boolean,
     dateSummary: String = "全部",
     dateContent: (@Composable () -> Unit)? = null,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var section by rememberSaveable { mutableStateOf("level") }
+    var viewedTable by rememberSaveable { mutableStateOf(results.table ?: TableMetric.NC) }
     fun toggleSection(value: String) {
         expanded = section != value || !expanded
         section = value
@@ -111,7 +116,14 @@ internal fun CatalogFilterPanel(
                 FilterExpansionButton("日期", dateSummary, expanded && section == "date",
                     { toggleSection("date") }, Modifier.weight(1f))
             }
-            CompactFilterAction("重置", onClick = onReset)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterExpansionButton("Clear状态", countSummary(results.lamps.size), expanded && section == "clear",
+                { toggleSection("clear") }, Modifier.weight(1f))
+            FilterExpansionButton("EX评级", countSummary(results.grades.size), expanded && section == "grade",
+                { toggleSection("grade") }, Modifier.weight(1f))
+            FilterExpansionButton("地力表", results.table?.name ?: "全部", expanded && section == "table",
+                { toggleSection("table") }, Modifier.weight(1f))
         }
         AnimatedVisibility(
             visible = expanded,
@@ -127,19 +139,47 @@ internal fun CatalogFilterPanel(
                     dateContent?.invoke()
                 }
             } else Column(Modifier.fillMaxWidth()) {
+                if (section == "table") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TableMetric.entries.forEach { metric ->
+                            CompactFilterChoice(metric.title, viewedTable == metric, { viewedTable = metric }, Modifier.weight(1f))
+                        }
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("可多选，未选时不限", color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                    CompactFilterAction("不限", onClick = if (section == "level") onClearLevels else onClearVersions)
+                    FilterResetButton("重置") {
+                        when (section) {
+                            "level" -> onClearLevels()
+                            "version" -> onClearVersions()
+                            "clear" -> onResultsChange(results.copy(lamps = emptyList()))
+                            "grade" -> onResultsChange(results.copy(grades = emptyList()))
+                            "table" -> onResultsChange(results.copy(table = null, groups = emptyList()))
+                        }
+                    }
                 }
                 if (section == "level") {
                     FilterGrid((1..12).toList(), 4, levels::contains, onLevelToggle, Modifier.heightIn(max = maxHeight)) { it.toString() }
                 } else if (section == "version") {
                     FilterGrid(versionOptions, 2, { it.value in versions }, { onVersionToggle(it.value) }, Modifier.heightIn(max = maxHeight)) { it.label }
+                } else if (section == "clear") {
+                    FilterGrid((0..7).toList(), 3, results.lamps::contains,
+                        { onResultsChange(results.copy(lamps = results.lamps.toggled(it))) }, label = ::clearFlagDetailName)
+                } else if (section == "grade") {
+                    FilterGrid(listOf("F", "E", "D", "C", "B", "A", "AA", "AAA"), 4, results.grades::contains,
+                        { onResultsChange(results.copy(grades = results.grades.toggled(it))) }) { it }
+                } else if (section == "table") {
+                    val options = groupOptions[viewedTable].orEmpty()
+                    if (options.isEmpty()) Text("暂无已同步的分组", color = Muted, fontSize = 11.sp)
+                    FilterGrid(options, 4, { results.table == viewedTable && it in results.groups },
+                        { onResultsChange(results.toggleGroup(viewedTable, it)) }, Modifier.heightIn(max = maxHeight)) { it }
                 }
             }
         }
     }
 }
+
+private fun countSummary(count: Int) = if (count == 0) "全部" else "$count 项"
 
 @Composable
 internal fun FunnelIcon(color: Color) {
@@ -227,9 +267,25 @@ private fun FilterExpansionButton(title: String, summary: String, expanded: Bool
 }
 
 @Composable
-private fun CompactFilterAction(text: String, onClick: () -> Unit) {
-    Box(Modifier.height(32.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick)
-        .padding(PaddingValues(horizontal = 8.dp)), contentAlignment = Alignment.Center) {
-        Text(text, color = Muted, fontSize = 11.sp)
+internal fun FilterSummaryRow(summary: String, expanded: Boolean, onReset: () -> Unit) {
+    if (!expanded && summary.isBlank()) return
+    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("已筛选：${summary.ifBlank { "无" }}", color = Muted, fontSize = 10.sp,
+            modifier = Modifier.weight(1f))
+        // Reserve the same width when collapsed so a wrapped summary keeps its line breaks.
+        Box(Modifier.width(76.dp), contentAlignment = Alignment.CenterEnd) {
+            if (expanded) FilterResetButton("全部重置", onReset)
+        }
+    }
+}
+
+@Composable
+private fun FilterResetButton(text: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(Modifier.height(32.dp).clip(shape)
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center) {
+        Text(text, color = ClearHard, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }

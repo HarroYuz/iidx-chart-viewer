@@ -5,13 +5,16 @@ import com.harroyuz.iidxchartviewer.domain.catalog.songGroupKey
 import com.harroyuz.iidxchartviewer.domain.catalog.catalogSongTypes
 import com.harroyuz.iidxchartviewer.domain.catalog.matchesCatalogFilters
 import com.harroyuz.iidxchartviewer.domain.model.ArcadeStatus
-import com.harroyuz.iidxchartviewer.domain.model.BjmMusic
 import com.harroyuz.iidxchartviewer.domain.model.IidxChart
+
+internal data class HistoryMusicInfo(val title: String, val plainTitle: String = "", val genre: String = "",
+    val artist: String = "", val recordedLevel: Int? = null)
+
 
 /** Filter the historical record's own chart, never another difficulty belonging to the song. */
 internal fun matchesHistoryCatalogFilters(
     chart: IidxChart?,
-    music: BjmMusic?,
+    music: HistoryMusicInfo?,
     query: String,
     searchFields: Set<String>,
     versions: Set<String>,
@@ -20,9 +23,9 @@ internal fun matchesHistoryCatalogFilters(
     favoriteSongKeys: Set<String> = emptySet(),
     favoriteFilter: FavoriteFilter = FavoriteFilter.ALL,
 ): Boolean {
-    if (!favoriteFilter.matches(chart?.let(::songGroupKey) in favoriteSongKeys)) return false
+    if (favoriteFilter != FavoriteFilter.ALL && !favoriteFilter.matches(chart?.let(::songGroupKey) in favoriteSongKeys)) return false
     val matchesMetadata = chart?.matchesCatalogFilters(versions, levels, types)
-        ?: (versions.isEmpty() && levels.isEmpty() && types.containsAll(catalogSongTypes))
+        ?: (versions.isEmpty() && (levels.isEmpty() || music?.recordedLevel in levels) && types.containsAll(catalogSongTypes))
     if (!matchesMetadata) return false
     val needle = query.trim()
     if (needle.isEmpty()) return true

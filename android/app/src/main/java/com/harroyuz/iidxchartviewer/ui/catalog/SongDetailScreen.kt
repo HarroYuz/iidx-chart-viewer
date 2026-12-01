@@ -1,6 +1,7 @@
 package com.harroyuz.iidxchartviewer.ui.catalog
 
-import com.harroyuz.iidxchartviewer.domain.model.BjmChartMetadata
+import com.harroyuz.iidxchartviewer.ui.components.ScoreSource
+import com.harroyuz.iidxchartviewer.ui.components.ScoreSourceButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,8 +30,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.harroyuz.iidxchartviewer.domain.model.BjmIndex
-import com.harroyuz.iidxchartviewer.domain.model.BjmScore
+import com.harroyuz.iidxchartviewer.ui.components.BrowseScores
+import com.harroyuz.iidxchartviewer.ui.components.BrowseScore
 import com.harroyuz.iidxchartviewer.domain.model.IidxChart
 import com.harroyuz.iidxchartviewer.ui.player.ChartScoreSummary
 import com.harroyuz.iidxchartviewer.ui.components.AppTopBar
@@ -37,8 +39,6 @@ import com.harroyuz.iidxchartviewer.ui.components.FavoriteButton
 import com.harroyuz.iidxchartviewer.ui.components.PlayStyleButton
 import com.harroyuz.iidxchartviewer.ui.components.difficultyColor
 import com.harroyuz.iidxchartviewer.ui.components.difficultyName
-import com.harroyuz.iidxchartviewer.ui.components.hasUnmatchedScore
-import com.harroyuz.iidxchartviewer.ui.components.scoreForChart
 import com.harroyuz.iidxchartviewer.ui.theme.Background
 import com.harroyuz.iidxchartviewer.ui.theme.Muted
 
@@ -46,13 +46,10 @@ import com.harroyuz.iidxchartviewer.ui.theme.Muted
 internal fun SongDetailScreen(
     song: IidxChart,
     initialRadarDifficulty: String?,
-    chartMetadata: BjmChartMetadata?,
-    chartMetadataLoading: Boolean,
     visualEffectsDisabled: Boolean,
-    chartMetadataError: String?,
-    onRefreshChartMetadata: () -> Unit,
     charts: List<IidxChart>,
-    bjmIndex: BjmIndex,
+    scores: BrowseScores,
+    onSourceChange: (ScoreSource) -> Unit,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     mode: String,
@@ -69,6 +66,8 @@ internal fun SongDetailScreen(
                     isFavorite, onToggleFavorite,
                     modifier = Modifier.browseSharedBounds("favorite:${songGroupKey(song)}", stable = true),
                 )
+                ScoreSourceButton(scores.source, onSourceChange)
+                Spacer(Modifier.width(6.dp))
                 PlayStyleButton(mode, onStyleToggle)
             }
             SongInfoHeader(
@@ -92,10 +91,11 @@ internal fun SongDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(charts, key = { it.id }) { chart ->
+                    val match = scores.match(chart)
                     DifficultyScoreCard(
                         chart = chart,
-                        score = scoreForChart(chart, bjmIndex),
-                        unmatchedScore = hasUnmatchedScore(chart, bjmIndex),
+                        score = match.score,
+                        unmatchedScore = match.unmatched,
                         onOpenChart = onOpenChart,
                     )
                 }
@@ -104,13 +104,8 @@ internal fun SongDetailScreen(
                         songKey = songGroupKey(song),
                         initialDifficulty = initialRadarDifficulty,
                         charts = charts,
-                        musicId = bjmIndex.songMusicIds[songGroupKey(song)],
                         mode = mode,
-                        metadata = chartMetadata,
-                        loading = chartMetadataLoading,
                         visualEffectsDisabled = visualEffectsDisabled,
-                        error = chartMetadataError,
-                        onRetry = onRefreshChartMetadata,
                     )
                 }
                 item { Spacer(Modifier.height(18.dp)) }
@@ -122,7 +117,7 @@ internal fun SongDetailScreen(
 @Composable
 private fun DifficultyScoreCard(
     chart: IidxChart,
-    score: BjmScore?,
+    score: BrowseScore?,
     unmatchedScore: Boolean,
     onOpenChart: (IidxChart) -> Unit,
 ) {

@@ -10,7 +10,7 @@ import org.junit.Test
 class HistoryCatalogFilterTest {
     private val chart = IidxChart("song-h", "Song Name", subtitle = "Subtitle", composer = "Composer",
         genre = "TRANCE", mode = "SP", difficulty = "H", level = 9, notes = 1000, version = "EPOLIS", arcadeStatus = ArcadeStatus.CURRENT)
-    private val music = BjmMusic(31001, "Song Name", "Plain Name", genre = "BJM Genre", artist = "BJM Artist")
+    private val music = HistoryMusicInfo("Song Name", "Plain Name", genre = "BJM Genre", artist = "BJM Artist")
     private val record = BjmScore(31001, 0, 2, 5, 0, 100, 1500, 0, 0)
     private val allTypes = catalogSongTypes.toSet()
     private val allFields = setOf("曲名", "曲师", "曲风")
@@ -66,6 +66,12 @@ class HistoryCatalogFilterTest {
         assertFalse(matches(versions = setOf("Rootage"), levels = setOf(9)))
         assertFalse(matches(versions = setOf("EPOLIS"), levels = setOf(10)))
         assertFalse(matches(versions = setOf("EPOLIS"), levels = setOf(9), types = setOf(ArcadeStatus.DELETED)))
+    }
+
+    @Test fun unlinkedSourceHistoryCanUseItsRecordedLevel() {
+        val info = HistoryMusicInfo("Firenet Song", recordedLevel = 10)
+        assertTrue(matchesHistoryCatalogFilters(null, info, "Firenet", allFields, emptySet(), setOf(10), allTypes))
+        assertFalse(matchesHistoryCatalogFilters(null, info, "", allFields, emptySet(), setOf(9), allTypes))
     }
 
     @Test fun levelFilterUsesTheRecordedDifficultyRatherThanAnotherChartOfTheSameSong() {

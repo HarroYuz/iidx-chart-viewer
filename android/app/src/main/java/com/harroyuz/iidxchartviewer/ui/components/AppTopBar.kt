@@ -31,27 +31,20 @@ import com.harroyuz.iidxchartviewer.ui.theme.Purple
 @Composable
 internal fun AppTopBar(
     title: String,
-    onNavigate: () -> Unit,
+    onNavigate: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    menu: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
         modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onNavigate, modifier = Modifier.semantics { contentDescription = if (menu) "打开菜单" else "返回" }) {
+        if (onNavigate != null) IconButton(onClick = onNavigate, modifier = Modifier.semantics { contentDescription = "返回" }) {
             Canvas(Modifier.size(24.dp)) {
                 val stroke = 2.dp.toPx()
-                if (menu) {
-                    listOf(.25f, .5f, .75f).forEach { y ->
-                        drawLine(Ink, Offset(size.width * .15f, size.height * y), Offset(size.width * .85f, size.height * y), stroke, StrokeCap.Round)
-                    }
-                } else {
-                    drawLine(Ink, Offset(size.width * .75f, size.height * .5f), Offset(size.width * .2f, size.height * .5f), stroke, StrokeCap.Round)
-                    drawLine(Ink, Offset(size.width * .2f, size.height * .5f), Offset(size.width * .5f, size.height * .2f), stroke, StrokeCap.Round)
-                    drawLine(Ink, Offset(size.width * .2f, size.height * .5f), Offset(size.width * .5f, size.height * .8f), stroke, StrokeCap.Round)
-                }
+                drawLine(Ink, Offset(size.width * .75f, size.height * .5f), Offset(size.width * .2f, size.height * .5f), stroke, StrokeCap.Round)
+                drawLine(Ink, Offset(size.width * .2f, size.height * .5f), Offset(size.width * .5f, size.height * .2f), stroke, StrokeCap.Round)
+                drawLine(Ink, Offset(size.width * .2f, size.height * .5f), Offset(size.width * .5f, size.height * .8f), stroke, StrokeCap.Round)
             }
         }
         Text(title, color = Ink, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -61,16 +54,28 @@ internal fun AppTopBar(
 
 @Composable
 internal fun PlayStyleButton(mode: String, onToggle: () -> Unit) {
+    HeaderToggle(mode, "play-style", 64, onToggle)
+}
+
+@Composable
+internal fun ScoreSourceButton(source: ScoreSource, onSelect: (ScoreSource) -> Unit) {
+    HeaderToggle(source.label, "score-source", 76) {
+        onSelect(if (source == ScoreSource.BJM) ScoreSource.FIRENET else ScoreSource.BJM)
+    }
+}
+
+@Composable
+private fun HeaderToggle(label: String, key: String, width: Int, onToggle: () -> Unit) {
     Box(
-        Modifier.browseSharedBounds("play-style", stable = true).keepSharedSize().size(width = 64.dp, height = 48.dp),
+        Modifier.browseSharedBounds(key, stable = true).keepSharedSize().size(width = width.dp, height = 48.dp),
         contentAlignment = Alignment.Center,
     ) {
         OutlinedButton(
             onClick = onToggle,
-            contentPadding = PaddingValues(horizontal = 16.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp),
             modifier = Modifier.fillMaxWidth().height(36.dp),
         ) {
-            Text(mode, color = Purple)
+            Text(label, color = Purple)
         }
     }
 }

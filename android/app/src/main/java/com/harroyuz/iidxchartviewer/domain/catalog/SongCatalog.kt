@@ -41,20 +41,23 @@ internal fun difficultyOrder(value: String): Int = when (value) {
     else -> 9
 }
 
-private fun normalizeExactMusicTitle(value: String): String =
+internal fun normalizeExactMusicTitle(value: String): String =
     Normalizer.normalize(value.trim(), Normalizer.Form.NFKC).lowercase(Locale.ROOT)
 
-private fun normalizeMusicTitle(value: String): String =
+internal fun normalizeMusicTitle(value: String): String =
     normalizeExactMusicTitle(value).replace(MusicTitleFilterRegex, "")
 
 // Confirmed catalog aliases, not general substitutions of visually similar characters.
 private val confirmedMusicAliases = mapOf(
-    "CODE:Ø" to 26016,
-    "FiZZλ_PØT!OИ" to 33018,
-    "POLꓘAMAИIA" to 28050,
-    "uәn" to 32006,
-    "Χ-DEN" to 26007,
+    "CODE:Ø" to ("CODE:0" to 26016),
+    "FiZZλ_PØT!OИ" to ("FiZZλ_PØT!0И" to 33018),
+    "POLꓘAMAИIA" to ("POLꞰAMAИIA" to 28050),
+    "uәn" to ("uən" to 32006),
+    "Χ-DEN" to ("X-DEN" to 26007),
 ).mapKeys { normalizeExactMusicTitle(it.key) }
+
+internal fun confirmedCatalogSpelling(title: String): String? =
+    confirmedMusicAliases[normalizeExactMusicTitle(title)]?.first
 
 internal data class BjmMusicLookup(
     val exactTitles: Map<String, List<BjmMusic>>,
@@ -107,6 +110,7 @@ internal fun findBjmMusic(chart: IidxChart, index: BjmMusicLookup): BjmMusic? {
         val chartVersion = chart.textageUrl?.let(::textageVersionIndex)
         return candidates.distinctBy { it.musicId }.maxWithOrNull(
             compareBy<BjmMusic>(
+                { chart.composer.isNotBlank() && normalizeExactMusicTitle(chart.composer) == normalizeExactMusicTitle(it.artist) },
                 { it.level(chart.mode, chart.difficulty) == chart.level },
                 { chartVersion != null && it.version == chartVersion },
                 { it.version },
@@ -118,7 +122,7 @@ internal fun findBjmMusic(chart: IidxChart, index: BjmMusicLookup): BjmMusic? {
     titles.forEach { title ->
         val exactKey = normalizeExactMusicTitle(title)
         match(index.exactTitles[exactKey].orEmpty())?.let { return it }
-        confirmedMusicAliases[exactKey]?.let { id ->
+        confirmedMusicAliases[exactKey]?.second?.let { id ->
             index.byId[id]?.let { return it }
         }
         val looseKey = normalizeMusicTitle(title)

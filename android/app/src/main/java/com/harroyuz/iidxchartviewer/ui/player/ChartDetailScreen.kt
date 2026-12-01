@@ -1,5 +1,7 @@
 package com.harroyuz.iidxchartviewer.ui.player
 
+import com.harroyuz.iidxchartviewer.ui.components.ScoreSource
+import com.harroyuz.iidxchartviewer.ui.components.ScoreSourceButton
 import com.harroyuz.iidxchartviewer.ui.history.formatBjmHistoryTime
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
@@ -31,16 +33,14 @@ import com.harroyuz.iidxchartviewer.ui.motion.browseReveal
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.harroyuz.iidxchartviewer.domain.model.BjmIndex
-import com.harroyuz.iidxchartviewer.domain.model.BjmScore
+import com.harroyuz.iidxchartviewer.ui.components.BrowseScores
+import com.harroyuz.iidxchartviewer.ui.components.BrowseScore
 import com.harroyuz.iidxchartviewer.domain.model.IidxChart
 import com.harroyuz.iidxchartviewer.domain.model.TextageChartData
 import com.harroyuz.iidxchartviewer.domain.player.PlayerSettings
-import com.harroyuz.iidxchartviewer.domain.score.scoreRankName
 import com.harroyuz.iidxchartviewer.ui.catalog.DifficultyChip
 import com.harroyuz.iidxchartviewer.ui.components.AppTopBar
 import com.harroyuz.iidxchartviewer.ui.components.FavoriteButton
@@ -48,24 +48,18 @@ import com.harroyuz.iidxchartviewer.ui.components.ChartLoadError
 import com.harroyuz.iidxchartviewer.ui.components.ChartParseWarning
 import com.harroyuz.iidxchartviewer.ui.catalog.SongInfoHeader
 import com.harroyuz.iidxchartviewer.ui.components.PlayStyleButton
-import com.harroyuz.iidxchartviewer.ui.components.StrokedText
-import com.harroyuz.iidxchartviewer.ui.components.clearFlagColor
-import com.harroyuz.iidxchartviewer.ui.components.clearFlagDetailName
+import com.harroyuz.iidxchartviewer.ui.components.ScoreResult
 import com.harroyuz.iidxchartviewer.ui.components.difficultyColor
 import com.harroyuz.iidxchartviewer.ui.components.difficultyName
-import com.harroyuz.iidxchartviewer.ui.components.rankDeltaColor
-import com.harroyuz.iidxchartviewer.ui.components.rankDeltaText
-import com.harroyuz.iidxchartviewer.ui.components.hasUnmatchedScore
-import com.harroyuz.iidxchartviewer.ui.components.scoreForChart
 import com.harroyuz.iidxchartviewer.ui.theme.Muted
-import com.harroyuz.iidxchartviewer.ui.theme.NormalBlue
 import com.harroyuz.iidxchartviewer.ui.theme.Purple
 
 @Composable
 internal fun ChartDetailScreen(
     chart: IidxChart,
     siblingCharts: List<IidxChart>,
-    bjmIndex: BjmIndex,
+    scores: BrowseScores,
+    onSourceChange: (ScoreSource) -> Unit,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     chartData: TextageChartData?,
@@ -99,6 +93,8 @@ internal fun ChartDetailScreen(
                             isFavorite, onToggleFavorite,
                             modifier = Modifier.browseSharedBounds("favorite:${songGroupKey(chart)}", stable = true),
                         )
+                        ScoreSourceButton(scores.source, onSourceChange)
+                        Spacer(Modifier.width(6.dp))
                         PlayStyleButton(mode, onStyleToggle)
                     }
                     SongInfoHeader(
@@ -120,7 +116,7 @@ internal fun ChartDetailScreen(
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    "${chart.mode} ${difficultyName(chart.difficulty)} ${chart.level}${chart.score?.let { " · EX $it" } ?: ""}",
+                                    "${chart.mode} ${difficultyName(chart.difficulty)} ${chart.level}",
                                     color = difficultyColor(chart.difficulty),
                                     fontSize = 10.sp,
                                     letterSpacing = .8.sp,
@@ -137,10 +133,11 @@ internal fun ChartDetailScreen(
                                 }
                             }
                             Spacer(Modifier.width(10.dp))
+                            val match = scores.match(chart, chartData?.chart?.notes ?: chart.notes)
                             ChartScoreSummary(
-                                score = scoreForChart(chart, bjmIndex, chartData?.chart?.notes ?: chart.notes),
+                                score = match.score,
                                 showTime = true,
-                                unmatchedScore = hasUnmatchedScore(chart, bjmIndex, chartData?.chart?.notes ?: chart.notes),
+                                unmatchedScore = match.unmatched,
                                 noteCount = chartData?.chart?.notes ?: chart.notes,
                                 modifier = Modifier.browseSharedBounds("score:${chart.id}", stable = true),
                             )
@@ -179,7 +176,7 @@ internal fun ChartDetailScreen(
 
 @Composable
 internal fun ChartScoreSummary(
-    score: BjmScore?,
+    score: BrowseScore?,
     noteCount: Int,
     modifier: Modifier = Modifier,
     showTime: Boolean = false,
@@ -193,41 +190,8 @@ internal fun ChartScoreSummary(
         if (score == null) {
             Text(if (unmatchedScore) "成绩未匹配" else "NO PLAY", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StrokedText(
-                    text = clearFlagDetailName(score.clearFlag),
-                    fillColor = clearFlagColor(score.clearFlag),
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                score.missCount.takeIf { it >= 0 }?.let {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(" (", color = Muted, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                        Text(it.toString(), color = NormalBlue, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                        Text(" BP)", color = Muted, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                  }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(score.exScore.toString(), color = NormalBlue, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(4.dp))
-                Text("(", color = Muted, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                StrokedText(
-                    text = scoreRankName(score.exScore, noteCount),
-                    fillColor = ComposeColor.White,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    strokeWidth = 1.3f,
-                )
-                rankDeltaText(score.exScore, noteCount)
-                    .takeIf { it.isNotBlank() }
-                    ?.let {
-                        Spacer(Modifier.width(3.dp))
-                        Text(it, color = rankDeltaColor(it), fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                Text(")", color = Muted, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-            }
-            if (showTime) {
+            ScoreResult(score.clearFlag, score.missCount, score.exScore, noteCount)
+            if (showTime && score.time != null) {
                 val date = remember(score.time) {
                     formatBjmHistoryTime(score.time)
                 }

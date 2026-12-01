@@ -1,5 +1,6 @@
 package com.harroyuz.iidxchartviewer
 
+import com.harroyuz.iidxchartviewer.data.remote.firenet.FireNetRepository
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -23,6 +24,11 @@ class MainActivity : ComponentActivity() {
     private val viewModel by lazy { ViewModelProvider(this)[AppViewModel::class.java] }
     private val loginLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) viewModel.onLoginCompleted()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch { FireNetRepository.get(this@MainActivity).sync() }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

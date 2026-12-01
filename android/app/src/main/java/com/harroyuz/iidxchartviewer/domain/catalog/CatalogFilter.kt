@@ -43,4 +43,4 @@ internal fun buildCatalogVersionOptions(charts: List<IidxChart>): List<CatalogVe
                 index ?: versionNumber(version),
             )
         }
-    }.sortedWith(compareBy<CatalogVersionOption> { it.order }.thenBy { it.label })
+    }.sortedWith(compareBy<CatalogVersionOption> { it.order == Int.MAX_VALUE }.thenByDescending { it.order }.thenBy { it.label })

@@ -61,20 +61,20 @@ class CatalogFilterTest {
             "10th style" to "10", "IIDX RED" to "11", "EPOLIS" to "31", "Pinky Crush" to "32",
         ).map { (version, directory) -> chart.copy(version = version, textageUrl = "https://textage.cc/score/$directory/song.html") }
         val options = buildCatalogVersionOptions(samples + samples.first())
-        assertEquals(listOf("Consumer Only", "substream", "1st style", "10th style", "11 IIDX RED", "31 EPOLIS", "32 Pinky Crush", "33 Sparkle Shower"), options.map { it.label })
-        assertEquals("Consumer only", options.first().value)
-        assertEquals(listOf("CS", "sub", "1", "10", "11", "31", "32", "33"), options.map { it.abbreviation })
+        assertEquals(listOf("33 Sparkle Shower", "32 Pinky Crush", "31 EPOLIS", "11 IIDX RED", "10th style", "1st style", "substream", "Consumer Only"), options.map { it.label })
+        assertEquals("Consumer only", options.last().value)
+        assertEquals(listOf("33", "32", "31", "11", "10", "1", "sub", "CS"), options.map { it.abbreviation })
     }
 
     @Test fun unavailableChartUrlsDoNotDropVersionOptionsOrInventNumbers() {
         val options = buildCatalogVersionOptions(listOf(chart.copy(version = "substream"), chart.copy(version = "Consumer only"), chart.copy(version = "Legacy")))
-        assertEquals(listOf("Consumer Only", "substream", "Legacy"), options.map { it.label })
-        assertEquals(listOf("CS", "sub", "Legacy"), options.map { it.abbreviation })
+        assertEquals(listOf("substream", "Consumer Only", "Legacy"), options.map { it.label })
+        assertEquals(listOf("sub", "CS", "Legacy"), options.map { it.abbreviation })
     }
 
     @Test fun storedTextageVersionsOrderChartsEvenWhenPlaybackUrlsAreUnavailable() {
         val samples = listOf(chart.copy(version = "EPOLIS", textageVersion = 31),
             chart.copy(version = "substream", textageVersion = 35), chart.copy(version = "Consumer only", textageVersion = 0))
-        assertEquals(listOf(-1, 0, 31), buildCatalogVersionOptions(samples).map { it.order })
+        assertEquals(listOf(31, 0, -1), buildCatalogVersionOptions(samples).map { it.order })
     }
 }

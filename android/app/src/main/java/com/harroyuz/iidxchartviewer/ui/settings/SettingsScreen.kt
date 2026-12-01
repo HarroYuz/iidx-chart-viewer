@@ -1,5 +1,6 @@
 package com.harroyuz.iidxchartviewer.ui.settings
 
+import com.harroyuz.iidxchartviewer.data.remote.firenet.FireNetRepository
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,12 +12,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,7 +58,6 @@ internal fun UpdateSettingsScreen(
     onVisualEffectsDisabledChange: (Boolean) -> Unit,
     enabled: Boolean,
     onEnabledChange: (Boolean) -> Unit,
-    onOpenMenu: () -> Unit,
     textageProgress: TextageSyncProgress?,
     textageError: String?,
     textageLastSyncAt: Long,
@@ -61,17 +66,33 @@ internal fun UpdateSettingsScreen(
     syncTarget: DataSyncTarget?,
     syncStage: String?,
     syncProgress: Float?,
-    bjmLoggedIn: Boolean,
+    bjmUser: com.harroyuz.iidxchartviewer.domain.model.BjmUser?,
+    onBjmLogin: () -> Unit,
+    onBjmLogout: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    updateChecking: Boolean,
+    onOpenGithub: () -> Unit,
     onFullDataSync: () -> Unit,
     onSyncTextage: () -> Unit,
     onSyncBjmMusic: () -> Unit,
     onSyncBjmScores: () -> Unit,
     onClearChartCache: () -> Unit,
 ) {
+    val repo = FireNetRepository.get(androidx.compose.ui.platform.LocalContext.current)
+    val bjmLoggedIn = bjmUser != null
     val syncing = syncTarget != null
+    var confirmBjmLogout by rememberSaveable { mutableStateOf(false) }
+
+    if (confirmBjmLogout && bjmLoggedIn) AlertDialog(
+        onDismissRequest = { confirmBjmLogout = false },
+        title = { Text("登出 BJM") },
+        text = { Text("确定要退出当前 BJM 账号吗？") },
+        confirmButton = { TextButton(onClick = { confirmBjmLogout = false; onBjmLogout() }) { Text("登出") } },
+        dismissButton = { TextButton(onClick = { confirmBjmLogout = false }) { Text("取消") } },
+    )
 
     Column(Modifier.fillMaxSize().background(Background)) {
-        AppTopBar(title = "设置", onNavigate = onOpenMenu, menu = true)
+        AppTopBar(title = "设置")
         HorizontalDivider(color = Outline)
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
@@ -103,9 +124,15 @@ internal fun UpdateSettingsScreen(
                 Switch(checked = visualEffectsDisabled, onCheckedChange = onVisualEffectsDisabledChange)
             }
             HorizontalDivider(color = Outline)
+            SettingsGroupTitle("账号管理")
+            SettingsActionRow("BJM 账号", subtitle = bjmUser?.let { it.name.ifBlank { it.id } } ?: "未登录",
+                actionLabel = if (bjmLoggedIn) "登出" else "登录", enabled = !syncing,
+                onClick = if (bjmLoggedIn) ({ confirmBjmLogout = true }) else onBjmLogin)
+            FireNetSettings(repo)
+            HorizontalDivider(color = Outline)
             SettingsActionRow(
                 title = "全量数据同步",
-                subtitle = "按顺序同步 Textage、BJM 曲目库和用户成绩",
+                subtitle = "同步曲库、地力表和已登录账号的成绩",
                 actionLabel = if (syncTarget == DataSyncTarget.FULL) "同步中…" else "同步",
                 enabled = !syncing,
                 onClick = onFullDataSync,
@@ -119,13 +146,7 @@ internal fun UpdateSettingsScreen(
                 )
             }
             HorizontalDivider(color = Outline)
-            Text(
-                "数据源同步",
-                color = Muted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 2.dp),
-            )
+            SettingsGroupTitle("数据源")
             SettingsActionRow(
                 title = "Textage 曲目库",
                 lastUpdatedAt = textageLastSyncAt,
@@ -141,7 +162,7 @@ internal fun UpdateSettingsScreen(
                 onClick = onSyncBjmMusic,
             )
             SettingsActionRow(
-                title = "用户成绩库",
+                title = "BJM 成绩表",
                 lastUpdatedAt = bjmScoresLastSyncAt,
                 actionLabel = when {
                     syncTarget == DataSyncTarget.BJM_SCORES -> "同步中…"
@@ -151,6 +172,17 @@ internal fun UpdateSettingsScreen(
                 enabled = !syncing && bjmLoggedIn,
                 onClick = onSyncBjmScores,
             )
+            SettingsActionRow("Firenet 地力表", lastUpdatedAt = repo.snapshot?.updatedAt ?: 0,
+                actionLabel = if (repo.username == null) "需登录" else "同步", enabled = !repo.busy && repo.username != null,
+                onClick = repo::refresh)
+            SettingsActionRow("Firenet 成绩表", lastUpdatedAt = repo.scores?.updatedAt ?: 0,
+                actionLabel = if (repo.username == null) "需登录" else "同步", enabled = !repo.busy && repo.username != null,
+                onClick = repo::refreshScores)
+            repo.status?.let { Text(it, Modifier.padding(horizontal = 24.dp), color = Muted, fontSize = 12.sp) }
+            HorizontalDivider(color = Outline)
+            SettingsActionRow("检查更新", subtitle = "当前版本 ${BuildConfig.VERSION_NAME}",
+                actionLabel = if (updateChecking) "检查中…" else "检查", enabled = !updateChecking, onClick = onCheckForUpdates)
+            SettingsActionRow("项目主页", actionLabel = "GitHub", enabled = true, onClick = onOpenGithub)
             HorizontalDivider(color = Outline)
             SettingsActionRow(
                 title = "清除谱面缓存",
@@ -184,7 +216,13 @@ internal fun UpdateSettingsScreen(
 }
 
 @Composable
-private fun SettingsActionRow(
+private fun SettingsGroupTitle(title: String) {
+    Text(title, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 24.dp, top = 16.dp))
+}
+
+@Composable
+internal fun SettingsActionRow(
     title: String,
     subtitle: String? = null,
     lastUpdatedAt: Long? = null,

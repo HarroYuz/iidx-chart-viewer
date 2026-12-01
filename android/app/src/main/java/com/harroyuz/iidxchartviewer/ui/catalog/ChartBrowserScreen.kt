@@ -1,27 +1,34 @@
 package com.harroyuz.iidxchartviewer.ui.catalog
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import com.harroyuz.iidxchartviewer.app.AppDestination
 import com.harroyuz.iidxchartviewer.domain.catalog.FavoriteFilter
 import com.harroyuz.iidxchartviewer.domain.catalog.preferredChartOrder
 import com.harroyuz.iidxchartviewer.ui.components.RetainedPage
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.ui.platform.LocalContext
+import com.harroyuz.iidxchartviewer.data.remote.firenet.FireNetRepository
+import com.harroyuz.iidxchartviewer.ui.components.ScoreSource
+import com.harroyuz.iidxchartviewer.ui.components.BrowseScores
+import com.harroyuz.iidxchartviewer.ui.components.ScoreSourceButton
+import com.harroyuz.iidxchartviewer.ui.history.PlayerRadarScreen
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -30,11 +37,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.harroyuz.iidxchartviewer.domain.catalog.buildCatalogVersionOptions
 import com.harroyuz.iidxchartviewer.domain.catalog.catalogSongTypes
@@ -48,35 +52,28 @@ import com.harroyuz.iidxchartviewer.ui.motion.LocalBrowseMotion
 import com.harroyuz.iidxchartviewer.ui.motion.browseCatalogItem
 import com.harroyuz.iidxchartviewer.ui.motion.browseCatalogChrome
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDrawerState
 import com.harroyuz.iidxchartviewer.ui.components.AppTopBar
 import com.harroyuz.iidxchartviewer.ui.components.PlayStyleButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.key
+import com.harroyuz.iidxchartviewer.ui.components.InlineStatus
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.harroyuz.iidxchartviewer.domain.score.djRate
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.harroyuz.iidxchartviewer.BuildConfig
-import com.harroyuz.iidxchartviewer.R
 import com.harroyuz.iidxchartviewer.domain.catalog.difficultyOrder
 import com.harroyuz.iidxchartviewer.domain.model.BjmIndex
 import com.harroyuz.iidxchartviewer.domain.model.BjmScore
@@ -85,14 +82,11 @@ import com.harroyuz.iidxchartviewer.domain.model.IidxChart
 import com.harroyuz.iidxchartviewer.domain.model.TextageSyncProgress
 import com.harroyuz.iidxchartviewer.domain.sync.DataSyncTarget
 import com.harroyuz.iidxchartviewer.ui.components.TextageSyncBanner
-import com.harroyuz.iidxchartviewer.ui.history.BjmDataScreen
-import com.harroyuz.iidxchartviewer.ui.history.historyMonthKey
+import com.harroyuz.iidxchartviewer.ui.history.ScoreHistoryScreen
 import com.harroyuz.iidxchartviewer.ui.settings.UpdateSettingsScreen
 import com.harroyuz.iidxchartviewer.ui.theme.Ink
 import com.harroyuz.iidxchartviewer.ui.theme.Muted
-import com.harroyuz.iidxchartviewer.ui.theme.Panel
 import com.harroyuz.iidxchartviewer.ui.theme.Purple
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun ChartBrowserScreen(
@@ -101,6 +95,8 @@ internal fun ChartBrowserScreen(
     onToggleFavoriteSong: (String) -> Unit,
     bjmHistory: List<BjmScore>,
     bjmIndex: BjmIndex,
+    scores: BrowseScores,
+    onSourceChange: (ScoreSource) -> Unit,
     mode: String,
     onModeChange: (String) -> Unit,
     textageSyncing: Boolean,
@@ -109,9 +105,9 @@ internal fun ChartBrowserScreen(
     textageLastSyncAt: Long,
     bjmMusicLastSyncAt: Long,
     bjmScoresLastSyncAt: Long,
+    destination: AppDestination,
+    onNavigate: (AppDestination) -> Unit,
     onLogin: () -> Unit,
-    onOpenBjmData: () -> Unit,
-    onRefreshTextage: () -> Unit,
     onFullDataSync: () -> Unit,
     onSyncTextage: () -> Unit,
     onSyncBjmMusic: () -> Unit,
@@ -122,12 +118,7 @@ internal fun ChartBrowserScreen(
     syncTarget: DataSyncTarget?,
     syncStage: String?,
     syncProgress: Float?,
-    settingsPageVisible: Boolean,
-    onOpenSettings: () -> Unit,
-    onDismissSettings: () -> Unit,
-    bjmDataPageVisible: Boolean,
-    onDismissBjmData: () -> Unit,
-    onOpenSongFromBjmHistory: (IidxChart) -> Unit,
+    onOpenSongFromRecord: (IidxChart, ScoreSource) -> Unit,
     onLogoutBjm: () -> Unit,
     visualEffectsDisabled: Boolean,
     onVisualEffectsDisabledChange: (Boolean) -> Unit,
@@ -144,6 +135,7 @@ internal fun ChartBrowserScreen(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var filterExpanded by rememberSaveable { mutableStateOf(false) }
+    var results by rememberSaveable { mutableStateOf(ResultFilters()) }
     var favoriteFilter by rememberSaveable { mutableStateOf(FavoriteFilter.ALL) }
     var selectedVersions by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var selectedLevels by rememberSaveable { mutableStateOf(emptyList<Int>()) }
@@ -160,11 +152,19 @@ internal fun ChartBrowserScreen(
     var searchGenreEnabled by rememberSaveable { mutableStateOf(true) }
     var searchTitleEnabled by rememberSaveable { mutableStateOf(true) }
     var searchComposerEnabled by rememberSaveable { mutableStateOf(true) }
-    var bjmHistoryQuery by rememberSaveable { mutableStateOf("") }
-    var bjmHistoryDate by rememberSaveable { mutableStateOf<String?>(null) }
-    var bjmHistoryCalendarMonth by rememberSaveable { mutableStateOf(historyMonthKey(System.currentTimeMillis())) }
-    val bjmHistoryListState = rememberLazyListState()
     val catalogListState = rememberLazyListState()
+    fun resetCatalogFilters() {
+        results = ResultFilters()
+        selectedVersions = emptyList()
+        selectedLevels = emptyList()
+        includeDeleted = true
+        includeConsumer = true
+        includeCurrent = true
+        favoriteFilter = FavoriteFilter.ALL
+        searchGenreEnabled = true
+        searchTitleEnabled = true
+        searchComposerEnabled = true
+    }
     fun selectSortOrder(next: CatalogSortOrder) {
         if (sortOrder != next) {
             sortOrder = next
@@ -172,120 +172,20 @@ internal fun ChartBrowserScreen(
         }
         sortMenuExpanded = false
     }
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
-    val drawerScope = rememberCoroutineScope()
-    fun closeDrawer() {
-        drawerScope.launch { drawerState.close() }
-    }
-
+    val tabState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val fireNet = FireNetRepository.get(LocalContext.current)
+    var scoresSource by rememberSaveable { mutableStateOf(ScoreSource.BJM) }
+    var radarSource by rememberSaveable { mutableStateOf(ScoreSource.FIRENET) }
     BackHandler {
         when {
-            drawerState.isOpen -> closeDrawer()
             showingDetail -> onBack()
-            settingsPageVisible -> onDismissSettings()
-            bjmDataPageVisible -> onRequestExit()
+            destination != AppDestination.CATALOG -> onNavigate(AppDestination.CATALOG)
             else -> onRequestExit()
         }
     }
-
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        gesturesEnabled = !showingDetail,
-        drawerContent = {
-            ModalDrawerSheet(
-                modifier = Modifier.width(180.dp),
-                drawerShape = RoundedCornerShape(0.dp),
-            ) {
-                Column(Modifier.fillMaxSize()) {
-                    Text(
-                        "菜单",
-                        color = Ink,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
-                    )
-                    Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        NavigationDrawerItem(
-                            label = { Text("曲库") },
-                            selected = !settingsPageVisible && !bjmDataPageVisible,
-                            onClick = {
-                                closeDrawer()
-                                onDismissSettings()
-                                onDismissBjmData()
-                            },
-                            shape = RoundedCornerShape(0.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                        )
-                        NavigationDrawerItem(
-                            label = { Text("成绩历史") },
-                            selected = bjmDataPageVisible,
-                            onClick = {
-                                closeDrawer()
-                                onDismissSettings()
-                                onOpenBjmData()
-                            },
-                            shape = RoundedCornerShape(0.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                        )
-                        NavigationDrawerItem(
-                            label = { Text("设置") },
-                            selected = settingsPageVisible,
-                            onClick = {
-                                closeDrawer()
-                                onOpenSettings()
-                            },
-                            shape = RoundedCornerShape(0.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                        )
-                    }
-                    HorizontalDivider()
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("版本 ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 11.sp)
-                            Spacer(Modifier.weight(1f))
-                            TextButton(
-                                onClick = {
-                                    closeDrawer()
-                                    onCheckForUpdates()
-                                },
-                                enabled = !updateChecking,
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                            ) {
-                                Text(if (updateChecking) "检查中…" else "检查更新", color = Purple, fontSize = 10.sp)
-                            }
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Row(
-                            Modifier.fillMaxWidth().clickable {
-                                closeDrawer()
-                                onOpenGithub()
-                            },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("项目主页", color = Ink, fontSize = 14.sp)
-                            Spacer(Modifier.weight(1f))
-                            Icon(
-                                painter = painterResource(R.drawable.ic_github),
-                                contentDescription = "GitHub",
-                                tint = Ink,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        },
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            RetainedPage(visible = !settingsPageVisible && !bjmDataPageVisible) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            RetainedPage(visible = destination == AppDestination.CATALOG) {
                 val versionOptions = remember(state.charts, mode) {
                     buildCatalogVersionOptions(state.charts.filter { it.mode == mode })
                 }
@@ -313,7 +213,26 @@ internal fun ChartBrowserScreen(
                         }
                     }
                 }
+                val tableIndex = fireNet.snapshot?.index
+                val selection = results
+                val resultMatches = if (selection.active) key(mode, scores, tableIndex, selection) {
+                    produceState<Set<String>?>(null, state.charts) {
+                        value = withContext(Dispatchers.Default) {
+                            state.charts.asSequence().filter { chart ->
+                                if (chart.mode != mode) return@filter false
+                                val match = if (selection.lamps.isNotEmpty() || selection.grades.isNotEmpty()) scores.match(chart) else null
+                                val score = match?.score
+                                val lamp = if (match?.unmatched == false && score == null) 0 else score?.clearFlag
+                                val grade = score?.exScore?.let { djRate(it, chart.notes) }
+                                val groups = if (selection.table == null) emptyMap()
+                                    else tableIndex?.ratings(chart, tableIndex.match(chart)).orEmpty()
+                                selection.matches(lamp, grade, groups)
+                            }.map { it.id }.toSet()
+                        }
+                    }.value
+                } else null
                 val filteredSongs = remember(
+                    results.active, resultMatches,
                     allSongs,
                     favoriteSongKeys,
                     favoriteFilter,
@@ -330,7 +249,8 @@ internal fun ChartBrowserScreen(
                     allSongs.mapNotNull { song ->
                         if (!favoriteFilter.matches(song.key in favoriteSongKeys)) return@mapNotNull null
                         val matchingCharts = song.charts.filter {
-                            it.matchesCatalogFilters(versions, levels, selectedTypes)
+                            (!results.active || resultMatches?.contains(it.id) == true) &&
+                                it.matchesCatalogFilters(versions, levels, selectedTypes)
                         }
                         val searchText = buildList {
                             if (searchGenreEnabled) add(song.genre)
@@ -389,37 +309,10 @@ internal fun ChartBrowserScreen(
                 val movingIndex = remember(songs, movingSongKey) { songs.indexOfFirst { it.key == movingSongKey } }
                 Column(modifier.fillMaxSize()) {
                     Column(Modifier.browseCatalogChrome()) {
-                        AppTopBar(
-                            title = "曲库",
-                            onNavigate = { drawerScope.launch { drawerState.open() } },
-                            menu = true,
-                        ) {
+                        AppTopBar(title = "曲库") {
+                            ScoreSourceButton(scores.source, onSourceChange)
+                            Spacer(Modifier.width(6.dp))
                             PlayStyleButton(mode) { onModeChange(if (mode == "SP") "DP" else "SP") }
-                            Spacer(Modifier.width(12.dp))
-                            val avatarText = state.bjmUser
-                                ?.let { (it.name.ifBlank { it.id }).firstOrNull()?.toString()?.uppercase() }
-                                ?: "○"
-                            Box(
-                                Modifier.size(36.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(if (state.bjmUser == null) Panel else Purple.copy(alpha = .18f))
-                                    .clickable(onClick = onOpenBjmData),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (state.bjmUser == null) {
-                                    Canvas(Modifier.size(22.dp)) {
-                                        drawCircle(Muted, radius = size.minDimension * .16f, center = Offset(size.width / 2f, size.height * .28f))
-                                        drawRoundRect(
-                                            color = Muted,
-                                            topLeft = Offset(size.width * .18f, size.height * .55f),
-                                            size = Size(size.width * .64f, size.height * .32f),
-                                            cornerRadius = CornerRadius(size.width * .16f),
-                                        )
-                                    }
-                                } else {
-                                    Text(avatarText, color = Purple, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
                         }
 
                         if (textageProgress != null) TextageSyncBanner(textageProgress)
@@ -443,10 +336,12 @@ internal fun ChartBrowserScreen(
                                     }
                                 },
                             )
-                            IconButton(onClick = { filterExpanded = !filterExpanded }) {
+                            IconButton(onClick = { filterExpanded = !filterExpanded }, modifier = Modifier.semantics {
+                                contentDescription = if (filterExpanded) "收起曲库筛选" else "展开曲库筛选"
+                            }) {
                                 FunnelIcon(
                                     if (
-                                        filterExpanded || favoriteFilter != FavoriteFilter.ALL ||
+                                        filterExpanded || results.active || favoriteFilter != FavoriteFilter.ALL ||
                                         selectedVersions.isNotEmpty() ||
                                         selectedLevels.isNotEmpty() ||
                                         selectedTypes.size < catalogSongTypes.size ||
@@ -455,6 +350,19 @@ internal fun ChartBrowserScreen(
                                 )
                             }
                         }
+                        val activeFilterSummary = buildList {
+                            if (selectedSearchDimensionCount < 3) add("仅搜索${searchDimensions.joinToString("/")}")
+                            addAll(results.summary())
+                            if (favoriteFilter != FavoriteFilter.ALL) add("收藏状态：${favoriteFilter.label}")
+                            if (selectedVersions.isNotEmpty()) {
+                                add("版本 ${versionOptions.filter { it.value in selectedVersions }.joinToString("/") { it.abbreviation }}")
+                            }
+                            if (selectedLevels.isNotEmpty()) add("LEVEL ${selectedLevels.sorted().joinToString("/")}")
+                            if (selectedTypes.size < catalogSongTypes.size) {
+                                add("曲目类型：${catalogSongTypes.filter { it in selectedTypes }.joinToString("/") { it.filterLabel() }}")
+                            }
+                        }.joinToString("，")
+                        FilterSummaryRow(activeFilterSummary, filterExpanded, ::resetCatalogFilters)
                         AnimatedVisibility(
                             visible = filterExpanded,
                             enter = if (visualEffectsDisabled) EnterTransition.None else
@@ -463,6 +371,11 @@ internal fun ChartBrowserScreen(
                                 shrinkVertically(tween(180), shrinkTowards = Alignment.Top) + fadeOut(tween(100)),
                         ) {
                             CatalogFilterPanel(
+                                results = results, onResultsChange = {
+                                    results = it
+                                    catalogListState.requestScrollToItem(0)
+                                },
+                                groupOptions = tableIndex?.groupOptions.orEmpty(),
                                 favoriteFilter = favoriteFilter,
                                 onFavoriteToggle = { favoriteFilter = favoriteFilter.toggle(it) },
                                 searchFields = searchDimensions,
@@ -487,45 +400,7 @@ internal fun ChartBrowserScreen(
                                 onVersionToggle = { selectedVersions = if (it in selectedVersions) selectedVersions - it else selectedVersions + it },
                                 onClearLevels = { selectedLevels = emptyList() },
                                 onClearVersions = { selectedVersions = emptyList() },
-                                onReset = {
-                                    selectedVersions = emptyList()
-                                    selectedLevels = emptyList()
-                                    includeDeleted = true
-                                    includeConsumer = true
-                                    includeCurrent = true
-                                    favoriteFilter = FavoriteFilter.ALL
-                                    searchGenreEnabled = true
-                                    searchTitleEnabled = true
-                                    searchComposerEnabled = true
-                                },
                                 visualEffectsDisabled = visualEffectsDisabled,
-                            )
-                        }
-                        val activeFilterSummary = buildList {
-                            if (favoriteFilter != FavoriteFilter.ALL) add("收藏状态：${favoriteFilter.label}")
-                            if (selectedVersions.isNotEmpty()) {
-                                add("版本 ${versionOptions.filter { it.value in selectedVersions }.joinToString("/") { it.abbreviation }}")
-                            }
-                            if (selectedLevels.isNotEmpty()) add("LEVEL ${selectedLevels.sorted().joinToString("/")}")
-                            if (selectedTypes.size < catalogSongTypes.size) {
-                                add("曲目类型：${catalogSongTypes.filter { it in selectedTypes }.joinToString("/") { it.filterLabel() }}")
-                            }
-                        }.joinToString("，")
-                        val collapsedFilterSummary = buildString {
-                            if (selectedSearchDimensionCount < 3) {
-                                append("仅搜索${searchDimensions.joinToString("/")}")
-                            }
-                            if (activeFilterSummary.isNotBlank()) {
-                                if (isNotEmpty()) append("，")
-                                append("已筛选：$activeFilterSummary")
-                            }
-                        }
-                        if (!filterExpanded && collapsedFilterSummary.isNotBlank()) {
-                            Text(
-                                collapsedFilterSummary,
-                                color = Muted,
-                                fontSize = 10.sp,
-                                modifier = Modifier.padding(horizontal = 20.dp),
                             )
                         }
                         Row(
@@ -554,7 +429,10 @@ internal fun ChartBrowserScreen(
                             }
                         }
                     }
-                    if (songs.isEmpty()) {
+                    if (results.active && resultMatches == null) {
+                        InlineStatus("正在筛选谱面…", loading = true,
+                            modifier = Modifier.padding(horizontal = 20.dp))
+                    } else if (songs.isEmpty()) {
                         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("没有找到匹配曲目", style = MaterialTheme.typography.titleMedium, color = Ink)
@@ -562,12 +440,7 @@ internal fun ChartBrowserScreen(
                                 Text("试试其他关键词，或重置筛选", style = MaterialTheme.typography.bodySmall, color = Muted)
                                 TextButton(onClick = {
                                     query = ""
-                                    selectedVersions = emptyList()
-                                    selectedLevels = emptyList()
-                                    includeDeleted = true
-                                    includeConsumer = true
-                                    includeCurrent = true
-                                    favoriteFilter = FavoriteFilter.ALL
+                                    resetCatalogFilters()
                                 }) {
                                     Text("清除筛选")
                                 }
@@ -580,7 +453,7 @@ internal fun ChartBrowserScreen(
                                 song = song,
                                 isFavorite = song.key in favoriteSongKeys,
                                 onToggleFavorite = { onToggleFavoriteSong(song.key) },
-                                bjmIndex = bjmIndex,
+                                scores = scores,
                                 onOpenSong = onOpenSong,
                                 onOpenChart = onOpenChart,
                                 onCopyText = onCopyText,
@@ -592,37 +465,38 @@ internal fun ChartBrowserScreen(
                     }
                 }
             }
-            RetainedPage(visible = bjmDataPageVisible) {
-                BjmDataScreen(
-                    state = state,
-                    favoriteSongKeys = favoriteSongKeys,
-                    history = bjmHistory,
-                    bjmIndex = bjmIndex,
-                    onOpenMenu = { drawerScope.launch { drawerState.open() } },
-                    onLogin = onLogin,
-                    onLogout = onLogoutBjm,
-                    onOpenSong = { chart ->
-                        onModeChange(chart.mode)
-                        onOpenSongFromBjmHistory(chart)
-                    },
-                    query = bjmHistoryQuery,
-                    onQueryChange = { bjmHistoryQuery = it },
-                    selectedDate = bjmHistoryDate,
-                    onSelectedDateChange = { bjmHistoryDate = it },
-                    visualEffectsDisabled = visualEffectsDisabled,
-                    calendarMonth = bjmHistoryCalendarMonth,
-                    onCalendarMonthChange = { bjmHistoryCalendarMonth = it },
-                    listState = bjmHistoryListState,
-                    modifier = modifier,
-                )
+            if (destination == AppDestination.HISTORY) Column {
+                AppTopBar(title = "成绩") { ScoreSourceButton(scoresSource) { scoresSource = it } }
+                tabState.SaveableStateProvider(scoresSource.name) {
+                    ScoreHistoryScreen(
+                        source = scoresSource,
+                        fireNet = fireNet,
+                        state = state,
+                        favoriteSongKeys = favoriteSongKeys,
+                        bjmHistory = bjmHistory,
+                        bjmIndex = bjmIndex,
+                        onLogin = onLogin,
+                        onOpenSong = { chart ->
+                            onOpenSongFromRecord(chart, scoresSource)
+                        },
+                        visualEffectsDisabled = visualEffectsDisabled,
+                        modifier = modifier,
+                    )
+                }
             }
-            if (settingsPageVisible) {
+            if (destination == AppDestination.RADAR) {
+                tabState.SaveableStateProvider("radar") {
+                    PlayerRadarScreen(radarSource, { radarSource = it }, state, bjmIndex, fireNet, visualEffectsDisabled) { chart ->
+                        onOpenSongFromRecord(chart, radarSource)
+                    }
+                }
+            }
+            if (destination == AppDestination.SETTINGS) {
                 UpdateSettingsScreen(
                     visualEffectsDisabled = visualEffectsDisabled,
                     onVisualEffectsDisabledChange = onVisualEffectsDisabledChange,
                     enabled = autoUpdateEnabled,
                     onEnabledChange = onAutoUpdateEnabledChange,
-                    onOpenMenu = { drawerScope.launch { drawerState.open() } },
                     textageProgress = textageProgress,
                     textageError = textageError,
                     textageLastSyncAt = textageLastSyncAt,
@@ -631,13 +505,25 @@ internal fun ChartBrowserScreen(
                     syncTarget = syncTarget,
                     syncStage = syncStage,
                     syncProgress = syncProgress,
-                    bjmLoggedIn = state.bjmUser != null,
+                    bjmUser = state.bjmUser,
+                    onBjmLogin = onLogin,
+                    onBjmLogout = onLogoutBjm,
+                    onCheckForUpdates = onCheckForUpdates,
+                    updateChecking = updateChecking,
+                    onOpenGithub = onOpenGithub,
                     onFullDataSync = onFullDataSync,
                     onSyncTextage = onSyncTextage,
                     onSyncBjmMusic = onSyncBjmMusic,
                     onSyncBjmScores = onSyncBjmScores,
                     onClearChartCache = onClearChartCache,
                 )
+            }
+        }
+        if (!showingDetail) NavigationBar(containerColor = MaterialTheme.colorScheme.surface,
+            windowInsets = WindowInsets(0, 0, 0, 0)) {
+            AppDestination.entries.forEach { tab ->
+                NavigationBarItem(selected = destination == tab, onClick = { onNavigate(tab) },
+                    icon = { Text(tab.glyph, fontSize = 23.sp) }, label = { Text(tab.label) })
             }
         }
     }

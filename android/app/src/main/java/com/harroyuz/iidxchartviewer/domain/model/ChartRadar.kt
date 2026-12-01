@@ -15,10 +15,3 @@ data class ChartRadar(val values: List<Float>) {
     // Ties use the fixed clockwise order so the color never flickers.
     val dominantAxis: RadarAxis get() = RadarAxis.entries[values.indices.maxBy { values[it] }]
 }
-
-data class BjmChartMetadata(
-    val version: Int,
-    val radars: Map<String, ChartRadar>,
-    val noteCounts: Map<String, Int>,
-    val noteVersion: Int = version,
-)

@@ -21,8 +21,8 @@ android {
         applicationId = "com.harroyuz.iidxchartviewer"
         minSdk = 26
         targetSdk = 36
-        versionCode = 36
-        versionName = "1.2.6"
+        versionCode = 37
+        versionName = "1.3.0"
     }
 
     signingConfigs {
@@ -86,6 +86,7 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
 }
 
 // Opt-in, offline comparison of public catalog snapshots using the app's real matching code.
