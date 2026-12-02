@@ -58,6 +58,7 @@ import androidx.compose.material3.TextButton
 import com.harroyuz.iidxchartviewer.ui.components.AppTopBar
 import com.harroyuz.iidxchartviewer.ui.components.PlayStyleButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
@@ -81,7 +82,7 @@ import com.harroyuz.iidxchartviewer.domain.model.IidxAppState
 import com.harroyuz.iidxchartviewer.domain.model.IidxChart
 import com.harroyuz.iidxchartviewer.domain.model.TextageSyncProgress
 import com.harroyuz.iidxchartviewer.domain.sync.DataSyncTarget
-import com.harroyuz.iidxchartviewer.ui.components.TextageSyncBanner
+import com.harroyuz.iidxchartviewer.ui.components.HomeSyncProgressBanner
 import com.harroyuz.iidxchartviewer.ui.history.ScoreHistoryScreen
 import com.harroyuz.iidxchartviewer.ui.settings.UpdateSettingsScreen
 import com.harroyuz.iidxchartviewer.ui.theme.Ink
@@ -176,6 +177,7 @@ internal fun ChartBrowserScreen(
     val fireNet = FireNetRepository.get(LocalContext.current)
     var scoresSource by rememberSaveable { mutableStateOf(ScoreSource.BJM) }
     var radarSource by rememberSaveable { mutableStateOf(ScoreSource.FIRENET) }
+    var radarStyle by rememberSaveable { mutableIntStateOf(0) }
     BackHandler {
         when {
             showingDetail -> onBack()
@@ -184,6 +186,26 @@ internal fun ChartBrowserScreen(
         }
     }
     Column(Modifier.fillMaxSize()) {
+        Column(Modifier.browseCatalogChrome()) {
+            AppTopBar(destination.label) {
+                when (destination) {
+                    AppDestination.CATALOG -> {
+                        ScoreSourceButton(scores.source, onSourceChange)
+                        Spacer(Modifier.width(6.dp))
+                        PlayStyleButton(mode) { onModeChange(if (mode == "SP") "DP" else "SP") }
+                    }
+                    AppDestination.HISTORY -> ScoreSourceButton(scoresSource) { scoresSource = it }
+                    AppDestination.RADAR -> {
+                        ScoreSourceButton(radarSource) { radarSource = it }
+                        Spacer(Modifier.width(6.dp))
+                        PlayStyleButton(if (radarStyle == 0) "SP" else "DP") { radarStyle = 1 - radarStyle }
+                    }
+                    AppDestination.SETTINGS -> Unit
+                }
+            }
+            HomeSyncProgressBanner(stage = syncStage, fraction = syncProgress, overall = syncTarget == DataSyncTarget.FULL,
+                textage = textageProgress.takeIf { textageSyncing }, fireNet = fireNet.syncProgress)
+        }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             RetainedPage(visible = destination == AppDestination.CATALOG) {
                 val versionOptions = remember(state.charts, mode) {
@@ -309,14 +331,6 @@ internal fun ChartBrowserScreen(
                 val movingIndex = remember(songs, movingSongKey) { songs.indexOfFirst { it.key == movingSongKey } }
                 Column(modifier.fillMaxSize()) {
                     Column(Modifier.browseCatalogChrome()) {
-                        AppTopBar(title = "曲库") {
-                            ScoreSourceButton(scores.source, onSourceChange)
-                            Spacer(Modifier.width(6.dp))
-                            PlayStyleButton(mode) { onModeChange(if (mode == "SP") "DP" else "SP") }
-                        }
-
-                        if (textageProgress != null) TextageSyncBanner(textageProgress)
-
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -466,7 +480,6 @@ internal fun ChartBrowserScreen(
                 }
             }
             if (destination == AppDestination.HISTORY) Column {
-                AppTopBar(title = "成绩") { ScoreSourceButton(scoresSource) { scoresSource = it } }
                 tabState.SaveableStateProvider(scoresSource.name) {
                     ScoreHistoryScreen(
                         source = scoresSource,
@@ -486,7 +499,7 @@ internal fun ChartBrowserScreen(
             }
             if (destination == AppDestination.RADAR) {
                 tabState.SaveableStateProvider("radar") {
-                    PlayerRadarScreen(radarSource, { radarSource = it }, state, bjmIndex, fireNet, visualEffectsDisabled) { chart ->
+                    PlayerRadarScreen(radarSource, radarStyle, state, bjmIndex, fireNet, visualEffectsDisabled) { chart ->
                         onOpenSongFromRecord(chart, radarSource)
                     }
                 }
@@ -497,14 +510,11 @@ internal fun ChartBrowserScreen(
                     onVisualEffectsDisabledChange = onVisualEffectsDisabledChange,
                     enabled = autoUpdateEnabled,
                     onEnabledChange = onAutoUpdateEnabledChange,
-                    textageProgress = textageProgress,
                     textageError = textageError,
                     textageLastSyncAt = textageLastSyncAt,
                     bjmMusicLastSyncAt = bjmMusicLastSyncAt,
                     bjmScoresLastSyncAt = bjmScoresLastSyncAt,
                     syncTarget = syncTarget,
-                    syncStage = syncStage,
-                    syncProgress = syncProgress,
                     bjmUser = state.bjmUser,
                     onBjmLogin = onLogin,
                     onBjmLogout = onLogoutBjm,

@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import com.harroyuz.iidxchartviewer.domain.model.RadarAxis
 import com.harroyuz.iidxchartviewer.domain.score.RadarEntry
 import com.harroyuz.iidxchartviewer.domain.model.ChartRadar
+import com.harroyuz.iidxchartviewer.domain.sync.DataSyncProgress
 import com.harroyuz.iidxchartviewer.domain.sync.isSameLocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +50,8 @@ internal class FireNetRepository private constructor(private val context: Contex
     var scores by mutableStateOf<FireNetScores?>(null)
         private set
     var busy by mutableStateOf(false)
+        private set
+    var syncProgress by mutableStateOf<DataSyncProgress?>(null)
         private set
     var status by mutableStateOf<String?>(null)
         private set
@@ -97,6 +100,7 @@ internal class FireNetRepository private constructor(private val context: Contex
                 status = error.message ?: "Firenet 同步失败"
                 false
             } finally {
+                syncProgress = null
                 busy = false
             }
         }
@@ -104,20 +108,28 @@ internal class FireNetRepository private constructor(private val context: Contex
 
     private suspend fun fetch() {
         val job = currentCoroutineContext()
+        status = null
+        syncProgress = DataSyncProgress("正在同步 Firenet 地力表")
         snapshot = client.sync { completed, total ->
             job.ensureActive()
-            status = "正在同步地力表 $completed / $total"
+            syncProgress = if (completed == total) DataSyncProgress("正在同步 Firenet 曲库")
+            else DataSyncProgress("正在同步 Firenet 地力表", completed.toFloat() / total, "$completed/$total")
         }
         status = null
     }
 
-    private suspend fun fetchScores() {
+    private suspend fun fetchScores(fullDownload: Boolean = false) {
         val job = currentCoroutineContext()
-        scores = client.syncScores { kind, page ->
-            job.ensureActive()
-            status = "正在同步 Firenet $kind · 第 $page 页"
-        }
+        var pages = 0
         status = null
+        syncProgress = DataSyncProgress("正在同步 Firenet 成绩表")
+        scores = client.syncScores(fullDownload) { kind, page, total ->
+            pages++
+            job.ensureActive()
+            syncProgress = DataSyncProgress("正在同步 Firenet $kind", total?.let { page.toFloat() / it },
+                count = if (total == null) "已读取 $page 页" else "$page/$total 页")
+        }
+        status = "Firenet 成绩同步完成 · 共请求 $pages 页"
     }
 
     suspend fun sync(force: Boolean = false): Boolean {
@@ -188,8 +200,8 @@ internal class FireNetRepository private constructor(private val context: Contex
         scope.launch { syncTables(force = true) }
     }
 
-    fun refreshScores() {
-        scope.launch { operation { fetchScores() } }
+    fun refreshScores(fullDownload: Boolean = false) {
+        scope.launch { operation { fetchScores(fullDownload) } }
     }
 
     fun signIn(name: String, password: String, qqOnly: Boolean) {

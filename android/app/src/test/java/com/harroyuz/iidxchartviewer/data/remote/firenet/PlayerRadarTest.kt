@@ -49,16 +49,6 @@ class PlayerRadarTest {
         assertEquals(full.drop(10), result)
     }
 
-    @Test fun paginationChecksMissingAndRepeatedPagesBeforeSaving() {
-        fun page(vararg ids: Int) = JSONObject().put("totalElements", 3).put("totalPages", 2)
-            .put("content", JSONArray(ids.map { JSONObject().put("id", it) }))
-        val rows = collectScorePages({ if (it == 0) page(1,2) else page(3) }, arrayOf("id")) { it.get("id").toString() }
-        assertEquals(3, rows.length())
-        assertThrows(IllegalArgumentException::class.java) {
-            collectScorePages({ if (it == 0) page(1,2) else page(2) }, arrayOf("id")) { it.get("id").toString() }
-        }
-    }
-
     @Test fun officialRadarUsesDimensionKeysAndPreservesScoreFields() {
         val rows = JSONArray()
         val details = JSONArray()

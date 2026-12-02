@@ -1,6 +1,5 @@
 package com.harroyuz.iidxchartviewer.ui.history
 
-import com.harroyuz.iidxchartviewer.ui.components.ScoreSourceButton
 import com.harroyuz.iidxchartviewer.ui.components.ScoreSource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -29,8 +28,6 @@ import com.harroyuz.iidxchartviewer.ui.catalog.radarColor
 import com.harroyuz.iidxchartviewer.domain.model.ChartRadar
 import com.harroyuz.iidxchartviewer.ui.theme.Ink
 import com.harroyuz.iidxchartviewer.ui.theme.Outline
-import com.harroyuz.iidxchartviewer.ui.components.AppTopBar
-import com.harroyuz.iidxchartviewer.ui.components.PlayStyleButton
 import com.harroyuz.iidxchartviewer.ui.components.InlineStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -40,9 +37,8 @@ import java.util.Locale
 private fun decimal(value: Float) = String.format(Locale.ROOT, "%.2f", value)
 
 @Composable
-internal fun PlayerRadarScreen(source: ScoreSource, select: (ScoreSource) -> Unit, state: IidxAppState,
+internal fun PlayerRadarScreen(source: ScoreSource, style: Int, state: IidxAppState,
     bjmIndex: BjmIndex, repo: FireNetRepository, effectsDisabled: Boolean, onOpenSong: (IidxChart) -> Unit) {
-    var style by rememberSaveable { mutableIntStateOf(0) }
     var axis by rememberSaveable { mutableStateOf(RadarAxis.NOTES) }
     var retry by remember { mutableIntStateOf(0) }
     val owner = if (source == ScoreSource.BJM) state.bjmUser?.id else repo.username
@@ -133,11 +129,6 @@ internal fun PlayerRadarScreen(source: ScoreSource, select: (ScoreSource) -> Uni
     }
 
     Column(Modifier.fillMaxSize()) {
-        AppTopBar("雷达") {
-            ScoreSourceButton(source, select)
-            Spacer(Modifier.width(6.dp))
-            PlayStyleButton(if (style == 0) "SP" else "DP") { style = 1 - style }
-        }
         val listState = key(source, owner, style, axis) { rememberLazyListState() }
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(vertical = 4.dp)) {
             if (owner == null) item { InlineStatus("请在设置中登录 ${source.label}", modifier = Modifier.padding(horizontal = 16.dp)) }

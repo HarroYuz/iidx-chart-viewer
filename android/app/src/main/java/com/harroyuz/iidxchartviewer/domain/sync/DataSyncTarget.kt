@@ -6,3 +6,10 @@ internal enum class DataSyncTarget {
     BJM_MUSIC,
     BJM_SCORES,
 }
+
+internal data class DataSyncProgress(
+    val stage: String,
+    val fraction: Float? = null,
+    val count: String? = null,
+    val detail: String? = null,
+)

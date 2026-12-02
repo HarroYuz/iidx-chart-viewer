@@ -36,29 +36,6 @@ internal fun parseScores(data: JSONObject): FireNetScores {
         read(data.getJSONArray("bests"), true), read(data.getJSONArray("history"), false))
 }
 
-internal fun collectScorePages(get: (Int) -> JSONObject, fields: Array<String>, key: (JSONObject) -> String): JSONArray {
-    val rows = JSONArray()
-    val seen = HashSet<String>()
-    var page = 0
-    var total: Int? = null
-    do {
-        val response = get(page)
-        val count = response.getInt("totalElements")
-        require(total == null || total == count) { "成绩列表已变化，请重新同步" }
-        total = count
-        val content = response.getJSONArray("content")
-        for (i in 0 until content.length()) {
-            val item = content.getJSONObject(i)
-            require(seen.add(key(item))) { "成绩分页重复，请重新同步" }
-            rows.put(JSONObject(item, fields))
-        }
-        page++
-        require(content.length() > 0 || rows.length() == count) { "成绩分页不完整" }
-    } while (page < response.getInt("totalPages"))
-    require(rows.length() == total) { "成绩库下载不完整" }
-    return rows
-}
-
 internal fun parsePlayerRadar(data: JSONObject, style: Int): PlayerRadar {
     val dimensions = data.getJSONArray("dimensions")
     val details = data.getJSONArray("dimensionDetails")

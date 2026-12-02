@@ -279,7 +279,7 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun onLoginCompleted() {
-        message = "BJM 登录完成，正在同步成绩…"
+        message = "BJM 登录完成"
         syncBjmScoresAfterLogin()
     }
 
@@ -398,7 +398,7 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
 
     private fun syncBjmScoresAfterLogin() {
         startDataSync(DataSyncTarget.BJM_SCORES) {
-            syncStage = "正在同步用户成绩"
+            syncStage = "正在同步 BJM 成绩表"
             val count = syncBjmScoresData()
             syncStage = "正在构建索引"
             rebuildFullBjmIndex()
@@ -434,7 +434,7 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
                         syncBjmMusicData()
                     }
                     DataSyncTarget.BJM_SCORES -> {
-                        beginStep("正在同步用户成绩")
+                        beginStep("正在同步 BJM 成绩表")
                         syncBjmScoresData()
                     }
                     DataSyncTarget.FULL -> Unit
@@ -445,7 +445,7 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
             rebuildFullBjmIndex()
             completeStep()
             if (!automatic) {
-                beginStep("正在检查 Firenet 曲库和地力表")
+                beginStep("正在同步 Firenet 数据")
                 val refreshed = FireNetRepository.get(getApplication()).sync(force = true)
                 completeStep()
                 message = if (refreshed) "全量数据同步完成" else "曲库同步完成，Firenet 数据未全部更新"
@@ -500,7 +500,7 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
             return
         }
         startDataSync(DataSyncTarget.BJM_SCORES) {
-            syncStage = "正在同步用户成绩"
+            syncStage = "正在同步 BJM 成绩表"
             val count = syncBjmScoresData()
             syncStage = "正在构建索引"
             if (bjmIndex.musicRevision == store.bjmMusicRevision()) rebuildBjmScoresIndex() else rebuildFullBjmIndex()

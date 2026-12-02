@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.harroyuz.iidxchartviewer.domain.sync.DataSyncProgress
 import com.harroyuz.iidxchartviewer.domain.model.TextageSyncProgress
 import com.harroyuz.iidxchartviewer.ui.theme.Cyan
 import com.harroyuz.iidxchartviewer.ui.theme.Ink
@@ -118,38 +119,44 @@ internal fun TextageBootstrapScreen(
 }
 
 @Composable
-internal fun TextageSyncBanner(progress: TextageSyncProgress) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("正在同步谱面数据", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Text("${progress.completed}/${progress.total}", color = Muted, fontSize = 10.sp)
-        }
-        Spacer(Modifier.height(4.dp))
-        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)).background(ComposeColor(0xFF26283B))) {
-            Box(Modifier.fillMaxWidth(progress.fraction).height(4.dp).background(Purple))
-        }
-        Text(
-            "当前：${progress.currentTitle}${if (progress.failed > 0) " · 失败 ${progress.failed} 张" else ""}",
-            color = Muted,
-            fontSize = 10.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 3.dp),
-        )
+internal fun HomeSyncProgressBanner(
+    stage: String?,
+    fraction: Float?,
+    overall: Boolean,
+    textage: TextageSyncProgress?,
+    fireNet: DataSyncProgress?,
+) {
+    val primary = if (textage != null) {
+        val count = if (textage.total > 0) "${textage.completed}/${textage.total}" else null
+        val detail = listOfNotNull(count?.takeIf { overall }, "当前：${textage.currentTitle}",
+            "失败 ${textage.failed} 张".takeIf { textage.failed > 0 }).joinToString(" · ")
+        DataSyncProgress(stage ?: "正在同步 Textage 曲目库",
+            if (overall) fraction else textage.fraction.takeIf { count != null }, count?.takeUnless { overall }, detail)
+    } else stage?.let { DataSyncProgress(it, fraction) }
+    val progress = primary ?: fireNet ?: return
+    val value = progress.fraction?.coerceIn(0f, 1f)
+    val count = progress.count ?: value?.let {
+        val percent = "${(it * 100).toInt()}%"
+        if (overall && primary != null) "总进度 $percent" else percent
     }
-}
-
-@Composable
-internal fun DataSyncProgressBanner(stage: String?, progress: Float) {
-    val safeProgress = progress.coerceIn(0f, 1f)
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stage ?: "正在同步数据", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Text("${(safeProgress * 100).toInt()}%", color = Muted, fontSize = 10.sp)
+            Text(progress.stage, color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            if (count != null) Text(count, color = Muted, fontSize = 10.sp)
         }
         Spacer(Modifier.height(4.dp))
-        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)).background(ComposeColor(0xFF26283B))) {
-            Box(Modifier.fillMaxWidth(safeProgress).height(4.dp).background(Purple))
+        val track = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp))
+        val trackColor = ComposeColor(0xFF26283B)
+        if (value == null) {
+            LinearProgressIndicator(modifier = track, color = Purple, trackColor = trackColor)
+        } else {
+            LinearProgressIndicator(progress = { value }, modifier = track, color = Purple, trackColor = trackColor)
+        }
+        val concurrent = if (primary != null && fireNet != null)
+            listOfNotNull(fireNet.stage, fireNet.count).joinToString(" · ") else null
+        for (detail in listOfNotNull(progress.detail, concurrent)) {
+            Text(detail, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp))
         }
     }
 }

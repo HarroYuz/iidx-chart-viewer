@@ -146,31 +146,31 @@ internal class FireNetClient(context: Context) {
         return requireNotNull(tokens).getString("access")
     }
 
-    fun restoreScores(): FireNetScores? {
-        if (username == null) return null
-        return try {
-            val data = userScores.openRead().use { file -> GZIPInputStream(file).bufferedReader().use { JSONObject(it.readText()) } }
-            if (data.optString("owner") == username) parseScores(data) else null
-        } catch (_: IOException) { null } catch (_: org.json.JSONException) { null }
-    }
+    private fun cachedScores(owner: String): JSONObject? = try {
+        userScores.openRead().use { input ->
+            GZIPInputStream(input).bufferedReader().use { JSONObject(it.readText()) }
+        }.takeIf { it.optString("owner") == owner }
+    } catch (_: IOException) { null } catch (_: org.json.JSONException) { null }
+
+    fun restoreScores(): FireNetScores? = try {
+        username?.let { owner -> cachedScores(owner)?.let(::parseScores) }
+    } catch (_: org.json.JSONException) { null }
 
     fun loadMaxima(): Map<FireNetChartKey, RadarMaximum> = catalogMaxima(authenticated("iidx/catalog").getJSONArray("items"))
 
-    fun syncScores(progress: (String, Int) -> Unit): FireNetScores {
+    fun syncScores(fullDownload: Boolean, progress: (String, Int, Int?) -> Unit): FireNetScores {
         val owner = requireNotNull(username)
-        val common = arrayOf("musicId", "chartType", "musicTitle", "notes", "level")
-        val bests = collectScorePages({ page ->
-            progress("最佳成绩", page + 1)
-            authenticated("iidx/scores/bests?scope=ALL_ACTIVE&page=$page&size=100&sort=lastPlay&direction=desc")
-        }, common + arrayOf("bestScore", "bestCflg", "minMnum", "scoreUpdatedAt", "latestPlayedAt")) {
-            "${it.getInt("musicId")}:${it.getInt("chartType")}"
+        val cache = if (fullDownload) null else cachedScores(owner)
+        val data = syncScoreSnapshot(owner, cache) { feed, source, musicId, page ->
+            val path = if (feed == ScoreFeed.HISTORY) "history?state=ACTIVE&sort=time" else "bests?scope=ALL_ACTIVE&sort=lastPlay"
+            val filter = source?.let { "&source=${android.net.Uri.encode(it)}" }.orEmpty() +
+                musicId?.let { "&mid=$it" }.orEmpty()
+            authenticated("iidx/scores/$path&direction=desc&page=$page&size=100$filter").also { response ->
+                val total = if (fullDownload) response.getInt("totalPages").coerceAtLeast(1) else null
+                progress(listOfNotNull(feed.label, source).joinToString(" · "), page + 1, total)
+            }
         }
-        val history = collectScorePages({ page ->
-            progress("成绩历史", page + 1)
-            authenticated("iidx/scores/history?state=ACTIVE&page=$page&size=100&sort=time&direction=desc")
-        }, common + arrayOf("id", "exScore", "cflg", "mnum", "occurredAt")) { it.get("id").toString() }
-        val data = JSONObject().put("owner", owner).put("updatedAt", System.currentTimeMillis())
-            .put("bests", bests).put("history", history)
+        check(username == owner) { "Firenet 账号已切换" }
         val parsed = parseScores(data)
         val compressed = java.io.ByteArrayOutputStream()
         GZIPOutputStream(compressed).bufferedWriter().use { it.write(data.toString()) }
