@@ -32,8 +32,8 @@ class BjmClient(context: Context) {
     suspend fun fetchScores(): BjmSyncResult = withContext(Dispatchers.IO) {
         BjmAuthDiagnostics.event("score_sync start=true")
         val user = authMe()
-        val body = requestGrpc("/api/WebUI/GetIidxScores")
-        val decoded = IidxScoreProto.decodeGrpcWeb(body)
+        val response = requestGrpc("/api/WebUI/GetIidxScores")
+        val decoded = IidxScoreProto.decodeGrpcWeb(response.body, response.contentType, response.grpcStatus, response.grpcTrailerStatus)
         BjmAuthDiagnostics.event("score_sync completed=true status=${decoded.status} count=${decoded.scores.size}")
         BjmSyncResult(user = user, scores = decoded.scores, status = decoded.status)
     }
@@ -129,18 +129,19 @@ class BjmClient(context: Context) {
         }
     }
 
-    private fun requestGrpc(path: String): ByteArray {
+    private fun requestGrpc(path: String): HttpResponse {
         val response = request(
             path = path,
             method = "POST",
-            body = ByteArray(0),
+            body = BjmGrpc.emptyRequest(),
             contentType = "application/grpc-web+proto",
         )
         if (response.code == 401 || response.code == 403) {
             throw BjmAuthException(BjmAuthFailure.fromHttpStatus(response.code))
         }
         if (response.code !in 200..299) throw BjmException("BJM 成绩请求失败 (${response.code})")
-        return response.body
+        BjmAuthDiagnostics.event("score_rpc http=${response.code} bytes=${response.body.size} nativeGrpc=${BjmGrpc.isNative(response.contentType)} grpcStatus=${response.grpcStatus?.toIntOrNull()} trailerStatus=${response.grpcTrailerStatus?.toIntOrNull()}")
+        return response
     }
 
     private fun request(path: String, method: String, body: ByteArray?, contentType: String): HttpResponse {
@@ -159,6 +160,7 @@ class BjmClient(context: Context) {
             .header("Content-Type", contentType)
             .apply {
                 if (contentType == "application/grpc-web+proto") {
+                    header("Origin", origin)
                     header("X-Grpc-Web", "1")
                     header("X-User-Agent", "grpc-web-javascript/0.1")
                 }
@@ -169,7 +171,11 @@ class BjmClient(context: Context) {
             }
             .build()
         return sessionManager.client().newCall(request).execute().use { response ->
-            HttpResponse(response.code, response.body?.bytes() ?: ByteArray(0))
+            val body = response.body?.bytes() ?: ByteArray(0)
+            HttpResponse(
+                response.code, body, response.header("Content-Type").orEmpty(),
+                response.header("grpc-status"), runCatching { response.trailers()["grpc-status"] }.getOrNull(),
+            )
         }
     }
 
@@ -254,4 +260,10 @@ class BjmAuthException(
     cause: Throwable? = null,
 ) : BjmException(failure.userMessage, cause)
 
-private data class HttpResponse(val code: Int, val body: ByteArray)
+private data class HttpResponse(
+    val code: Int,
+    val body: ByteArray,
+    val contentType: String,
+    val grpcStatus: String?,
+    val grpcTrailerStatus: String?,
+)

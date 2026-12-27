@@ -3,30 +3,17 @@ package com.harroyuz.iidxchartviewer.data.remote.bjm
 import com.harroyuz.iidxchartviewer.data.text.decodeHtmlEntities
 import com.harroyuz.iidxchartviewer.domain.model.BjmMusic
 import com.harroyuz.iidxchartviewer.domain.model.BjmScore
-import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 
 internal object IidxScoreProto {
     data class Decoded(val scores: List<BjmScore>, val status: Int)
 
-    fun decodeGrpcWeb(body: ByteArray): Decoded {
-        val messages = mutableListOf<ByteArray>()
-        var offset = 0
-        while (offset + 5 <= body.size) {
-            val flags = body[offset].toInt() and 0xff
-            val length = ((body[offset + 1].toInt() and 0xff) shl 24) or
-                ((body[offset + 2].toInt() and 0xff) shl 16) or
-                ((body[offset + 3].toInt() and 0xff) shl 8) or
-                (body[offset + 4].toInt() and 0xff)
-            val end = offset + 5 + length
-            if (end > body.size) throw BjmException("BJM gRPC-Web 返回数据不完整")
-            if (flags and 0x80 == 0) messages += body.copyOfRange(offset + 5, end)
-            offset = end
-        }
-        if (offset != body.size) throw BjmException("BJM gRPC-Web 返回帧格式错误")
-        val payload = ByteArrayOutputStream().apply { messages.forEach(::write) }.toByteArray()
-        return decodeResponse(payload)
-    }
+    fun decodeGrpcWeb(
+        body: ByteArray,
+        contentType: String,
+        grpcStatus: String? = null,
+        grpcTrailerStatus: String? = null,
+    ): Decoded = decodeResponse(BjmGrpc.unaryPayload(body, contentType, grpcStatus, grpcTrailerStatus))
 
     private fun decodeResponse(bytes: ByteArray): Decoded {
         val reader = ProtoReader(bytes)
